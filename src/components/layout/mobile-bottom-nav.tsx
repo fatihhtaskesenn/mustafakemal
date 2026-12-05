@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Scissors, Calendar, Image as ImageIcon, MapPin } from "lucide-react";
+import { Home, Scissors, Image as ImageIcon, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
 const MOBILE_TABS = [
   { href: "/", label: "Ana Sayfa", icon: Home, exact: true },
-  { href: "/galeri", label: "Galeri", icon: ImageIcon },
-  { href: "/randevu", label: "Randevu", icon: Calendar, primary: true },
   { href: "/hizmetler", label: "Hizmetler", icon: Scissors },
+  { href: "/galeri", label: "Galeri", icon: ImageIcon },
   { href: "/iletisim", label: "İletişim", icon: MapPin },
 ];
 
@@ -19,65 +18,28 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobil alt menü"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border-subtle bg-canvas/95 backdrop-blur-md md:hidden pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md rounded-2xl bg-brand p-1.5 text-white shadow-[0_14px_34px_rgba(15,23,42,0.24)] md:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-2">
+      <div className="grid grid-cols-4 items-center gap-1">
         {MOBILE_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = tab.exact
             ? pathname === tab.href
             : pathname.startsWith(tab.href);
 
-          if (tab.primary) {
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className="flex flex-col items-center justify-center -mt-4 active:scale-95 transition-transform"
-              >
-                <span
-                  className={cn(
-                    "flex h-12 w-12 items-center justify-center rounded-full shadow-md border-2 border-canvas transition-colors",
-                    active
-                      ? "bg-accent text-white"
-                      : "bg-brand text-white hover:bg-brand-hover"
-                  )}
-                >
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span
-                  className={cn(
-                    "mt-0.5 text-[10px] font-semibold",
-                    active ? "text-accent" : "text-ink"
-                  )}
-                >
-                  {tab.label}
-                </span>
-              </Link>
-            );
-          }
-
           return (
             <Link
               key={tab.href}
               href={tab.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 py-1.5 active:scale-95 transition-all",
-                active ? "text-ink" : "text-ink-muted hover:text-ink-secondary"
+                "flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 transition-all active:scale-95",
+                active
+                  ? "bg-accent text-white shadow-xs"
+                  : "text-white/75 hover:bg-white/10 hover:text-white"
               )}
             >
-              <Icon
-                className={cn(
-                  "h-5 w-5 transition-colors",
-                  active && "text-accent stroke-[2.25]"
-                )}
-              />
-              <span
-                className={cn(
-                  "text-[10px] leading-none",
-                  active ? "font-semibold text-ink" : "font-medium"
-                )}
-              >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="text-[10px] font-semibold leading-none truncate max-w-full">
                 {tab.label}
               </span>
             </Link>

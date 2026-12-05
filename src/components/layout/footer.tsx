@@ -15,7 +15,7 @@ interface FooterProps {
 
 export function PublicFooter({ settings }: FooterProps) {
   const logoUrl =
-    getStoragePublicUrl(settings.logo_path) ?? "/media/ardaresmipng.png";
+    getStoragePublicUrl(settings.logo_path) ?? "/media/mustafakemallogo.png";
 
   return (
     <footer className="mt-auto border-t border-border-subtle bg-muted/60">
@@ -27,12 +27,18 @@ export function PublicFooter({ settings }: FooterProps) {
               aria-label={settings.business_name}
               className="inline-block"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={logoUrl}
-                alt={settings.business_name}
-                className="h-12 w-auto object-contain"
-              />
+              {logoUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={logoUrl}
+                  alt={settings.business_name}
+                  className="h-12 w-auto object-contain"
+                />
+              ) : (
+                <span className="font-display text-xl font-bold text-ink">
+                  {settings.business_name}
+                </span>
+              )}
             </Link>
             <p className="text-sm text-ink-secondary leading-relaxed">
               {settings.footer_text || settings.description}
@@ -67,10 +73,10 @@ export function PublicFooter({ settings }: FooterProps) {
               </li>
               <li>
                 <Link
-                  href="/randevu"
+                  href="/iletisim"
                   className="hover:text-ink transition-colors font-medium text-ink"
                 >
-                  Online Randevu
+                  İletişim
                 </Link>
               </li>
             </ul>

@@ -34,14 +34,13 @@ export default async function GalleryPage() {
               Tarzınızı Birlikte Şekillendirelim
             </h2>
             <p className="text-sm text-ink-secondary">
-              Size en uygun gün ve saati seçerek hemen online randevu
-              oluşturabilirsiniz.
+              Stil danışmanlığı ve bilgi almak için bizimle iletişime
+              geçebilirsiniz.
             </p>
           </div>
-          <Link href="/randevu">
+          <Link href="/iletisim">
             <Button size="lg">
-              <Calendar className="h-4 w-4" />
-              Online Randevu Al
+              Bize Ulaşın
             </Button>
           </Link>
         </CardContent>

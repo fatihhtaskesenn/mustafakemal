@@ -53,7 +53,7 @@ export async function getLatestInstagramReels(
               id: item.id,
               kind: "video" as const,
               media_url: item.media_url!,
-              permalink: item.permalink ?? "https://instagram.com/ardaressmi/reels/",
+              permalink: item.permalink ?? "#",
               caption: item.caption,
             }));
 
@@ -74,19 +74,14 @@ export async function getLatestInstagramReels(
           id: `local-reel-${i}`,
           kind: "video",
           media_url: `/media/reels/${fileName}`,
-          permalink: "https://instagram.com/ardaressmi/reels/",
+          permalink: "https://www.instagram.com/mustafakemal_hairstudio/reels/",
         });
       }
     }
     if (localReels.length > 0) return localReels;
 
-    // 3. Configured Instagram Reel URLs in env (comma-separated) or default @ardaressmi reels
-    const defaultUrls = [
-      "https://www.instagram.com/reel/DfryaLlI3P5/",
-      "https://www.instagram.com/reel/DfpXP3YI-0_/",
-      "https://www.instagram.com/reel/DfWm20MoUy5/",
-      "https://www.instagram.com/reel/DfKWgVvohYs/",
-    ].join(",");
+    // 3. Configured Instagram Reel URLs in env (comma-separated) or default @mustafakemal_hairstudio reel
+    const defaultUrls = "https://www.instagram.com/reel/DfmqzM0Iyid/";
 
     const rawUrls = process.env.NEXT_PUBLIC_INSTAGRAM_REEL_URLS || defaultUrls;
     return rawUrls
@@ -124,7 +119,7 @@ export async function getLatestInstagramReels(
         id: `custom-video-${i + 1}`,
         kind: "video",
         media_url: customUrl,
-        permalink: "https://instagram.com/ardaressmi/reels/",
+        permalink: "#",
       });
     } else if (defaults[i]) {
       merged.push(defaults[i]);

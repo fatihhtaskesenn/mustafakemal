@@ -5,24 +5,41 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { assertAdminOrThrow, DEV_ADMIN_COOKIE } from "@/lib/auth/admin";
+import {
+  assertAdminOrThrow,
+  assertManagerOrThrow,
+  DEV_ADMIN_COOKIE,
+} from "@/lib/auth/admin";
 import {
   addDevGalleryImage,
   createDevAppointment,
+  createDevKasaEntry,
+  deleteDevBarber,
   deleteDevGalleryImage,
+  deleteDevKasaEntry,
+  getDevActiveBarbers,
+  getDevBarberById,
   saveDevReelUrls,
   updateDevAppointmentStatus,
   updateDevGalleryImage,
+  upsertDevBarber,
 } from "@/lib/data/dev-store";
 import {
   appointmentSchema,
+  barberSchema,
   galleryImageSchema,
+  kasaEntrySchema,
   loginSchema,
   serviceSchema,
   specialClosedDateSchema,
 } from "@/lib/validations/schemas";
 import { minutesToTime, timeToMinutes } from "@/lib/utils/format";
-import type { AppointmentStatus, WorkingHours } from "@/types/database";
+import type {
+  AppointmentStatus,
+  KasaEntryType,
+  PaymentMethod,
+  WorkingHours,
+} from "@/types/database";
 
 export interface AdminActionResult {
   success: boolean;
@@ -30,69 +47,85 @@ export interface AdminActionResult {
 }
 
 export async function loginAdminAction(payload: {
-  password: string;
+  login_type?: "manager" | "barber";
+  barber_id?: string;
+  password?: string;
 }): Promise<AdminActionResult> {
   const parsed = loginSchema.safeParse(payload);
   if (!parsed.success) {
     return {
       success: false,
-      message: parsed.error.issues[0]?.message ?? "Geçersiz şifre.",
+      message: parsed.error.issues[0]?.message ?? "Geçersiz giriş isteği.",
     };
   }
 
-  if (!isSupabaseConfigured()) {
-    if (parsed.data.password === "ardaressmi.27") {
-      const cookieStore = await cookies();
-      cookieStore.set(DEV_ADMIN_COOKIE, "1", {
+  const cookieStore = await cookies();
+
+  if (parsed.data.login_type === "barber") {
+    if (!parsed.data.barber_id) {
+      return { success: false, message: "Lütfen berber seçin." };
+    }
+
+    const supabase = await createClient();
+    let barberName = "";
+    let barberActive = false;
+
+    if (!supabase) {
+      const devBarber = getDevBarberById(parsed.data.barber_id);
+      if (!devBarber) {
+        return { success: false, message: "Berber bulunamadı." };
+      }
+      barberName = devBarber.name;
+      barberActive = devBarber.is_active;
+    } else {
+      const { data: dbBarber } = await supabase
+        .from("barbers")
+        .select("id, name, is_active")
+        .eq("id", parsed.data.barber_id)
+        .maybeSingle();
+
+      if (!dbBarber) {
+        return { success: false, message: "Berber bulunamadı." };
+      }
+      barberName = dbBarber.name;
+      barberActive = dbBarber.is_active;
+    }
+
+    if (!barberActive) {
+      return { success: false, message: "Bu berber hesabı pasif durumda." };
+    }
+
+    cookieStore.set(
+      DEV_ADMIN_COOKIE,
+      JSON.stringify({
+        panelRole: "barber",
+        barberId: parsed.data.barber_id,
+        displayName: barberName,
+      }),
+      {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
-      });
-      revalidatePath("/admin");
-      return { success: true, message: "Giriş başarılı." };
+      }
+    );
+    revalidatePath("/admin");
+    return { success: true, message: "Giriş başarılı." };
+  }
+
+  // Temporary passwordless manager login for preview/testing
+  cookieStore.set(
+    DEV_ADMIN_COOKIE,
+    JSON.stringify({
+      panelRole: "manager",
+      barberId: null,
+      displayName: "Yönetici Berber",
+    }),
+    {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
     }
-    return {
-      success: false,
-      message: "Şifre hatalı.",
-    };
-  }
-
-  const supabase = await createClient();
-  if (!supabase) {
-    return {
-      success: false,
-      message:
-        "Supabase ortam değişkenleri (.env.local) henüz yapılandırılmamış.",
-    };
-  }
-
-  const adminEmail = process.env.ADMIN_EMAIL || "admin@ardaresmi.com";
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: adminEmail,
-    password: parsed.data.password,
-  });
-
-  if (error || !data.user) {
-    return {
-      success: false,
-      message: "Şifre hatalı.",
-    };
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", data.user.id)
-    .maybeSingle();
-
-  if (!profile || profile.role !== "admin") {
-    await supabase.auth.signOut();
-    return {
-      success: false,
-      message: "Bu hesabın yönetici yetkisi bulunmamaktadır.",
-    };
-  }
-
+  );
   revalidatePath("/admin");
   return { success: true, message: "Giriş başarılı." };
 }
@@ -107,29 +140,88 @@ export async function logoutAdminAction() {
   redirect("/admin/login");
 }
 
+export async function getLoginBarbersAction(): Promise<
+  Array<{ id: string; name: string; title: string; pin?: string }>
+> {
+  const supabase = await createClient();
+  if (!supabase) {
+    return getDevActiveBarbers().map((b) => ({
+      id: b.id,
+      name: b.name,
+      title: b.title,
+      pin: b.pin,
+    }));
+  }
+  const { data } = await supabase
+    .from("barbers")
+    .select("id, name, title")
+    .eq("is_active", true)
+    .order("name", { ascending: true });
+  return data ?? [];
+}
+
 export async function updateAppointmentStatusAction(params: {
   id: string;
   status: AppointmentStatus;
   admin_note?: string;
+  barber_id?: string | null;
+  barber_name?: string | null;
+  payment_method?: PaymentMethod | null;
+  final_price?: number | null;
 }): Promise<AdminActionResult> {
-  await assertAdminOrThrow();
+  const session = await assertAdminOrThrow();
+  const resolvedBarberId =
+    params.barber_id !== undefined
+      ? params.barber_id
+      : session.panelRole === "barber"
+        ? session.barberId
+        : undefined;
+  const resolvedBarberName =
+    params.barber_name !== undefined
+      ? params.barber_name
+      : session.panelRole === "barber"
+        ? session.displayName
+        : undefined;
+
   const supabase = await createClient();
   if (!supabase) {
-    const ok = updateDevAppointmentStatus(params);
+    const ok = updateDevAppointmentStatus({
+      ...params,
+      ...(resolvedBarberId !== undefined ? { barber_id: resolvedBarberId } : {}),
+      ...(resolvedBarberName !== undefined
+        ? { barber_name: resolvedBarberName }
+        : {}),
+    });
     if (!ok) {
       return { success: false, message: "Randevu bulunamadı." };
     }
     revalidatePath("/admin");
     revalidatePath("/admin/randevular");
+    revalidatePath("/admin/kasa");
     revalidatePath("/randevu");
     return { success: true, message: "Randevu durumu güncellendi." };
   }
 
-  const updatePayload: { status: AppointmentStatus; admin_note?: string } = {
+  const updatePayload: {
+    status: AppointmentStatus;
+    admin_note?: string;
+    barber_id?: string | null;
+    payment_method?: PaymentMethod | null;
+    final_price?: number | null;
+  } = {
     status: params.status,
   };
   if (typeof params.admin_note === "string") {
     updatePayload.admin_note = params.admin_note.trim();
+  }
+  if (resolvedBarberId !== undefined) {
+    updatePayload.barber_id = resolvedBarberId;
+  }
+  if (params.payment_method !== undefined) {
+    updatePayload.payment_method = params.payment_method;
+  }
+  if (params.final_price !== undefined) {
+    updatePayload.final_price = params.final_price;
   }
 
   const { error } = await supabase
@@ -146,19 +238,23 @@ export async function updateAppointmentStatusAction(params: {
 
   revalidatePath("/admin");
   revalidatePath("/admin/randevular");
+  revalidatePath("/admin/kasa");
   revalidatePath("/randevu");
   return { success: true, message: "Randevu durumu güncellendi." };
 }
 
 export async function createAdminAppointmentAction(payload: {
   service_id: string;
+  barber_id?: string | null;
+  barber_name?: string | null;
+  final_price?: number | null;
   appointment_date: string;
   start_time: string;
   customer_name: string;
   customer_phone: string;
   customer_note?: string;
 }): Promise<AdminActionResult> {
-  await assertAdminOrThrow();
+  const session = await assertAdminOrThrow();
   const parsed = appointmentSchema.safeParse(payload);
   if (!parsed.success) {
     return {
@@ -167,10 +263,22 @@ export async function createAdminAppointmentAction(payload: {
     };
   }
 
+  const assignedBarberId =
+    session.panelRole === "barber"
+      ? session.barberId
+      : payload.barber_id || null;
+  const assignedBarberName =
+    session.panelRole === "barber"
+      ? session.displayName
+      : payload.barber_name || null;
+
   const supabase = await createClient();
   if (!supabase) {
     const { data, error } = createDevAppointment({
       service_id: parsed.data.service_id,
+      barber_id: assignedBarberId,
+      barber_name: assignedBarberName,
+      final_price: payload.final_price ?? null,
       customer_name: parsed.data.customer_name,
       customer_phone: parsed.data.customer_phone,
       appointment_date: parsed.data.appointment_date,
@@ -183,13 +291,14 @@ export async function createAdminAppointmentAction(payload: {
     }
     revalidatePath("/admin");
     revalidatePath("/admin/randevular");
+    revalidatePath("/admin/kasa");
     revalidatePath("/randevu");
     return { success: true, message: "Randevu onaylı olarak eklendi." };
   }
 
   const { data: svc } = await supabase
     .from("services")
-    .select("duration_minutes")
+    .select("duration_minutes, price")
     .eq("id", parsed.data.service_id)
     .maybeSingle();
 
@@ -203,6 +312,8 @@ export async function createAdminAppointmentAction(payload: {
 
   const { error } = await supabase.from("appointments").insert({
     service_id: parsed.data.service_id,
+    barber_id: assignedBarberId,
+    final_price: payload.final_price ?? null,
     customer_name: parsed.data.customer_name,
     customer_phone: parsed.data.customer_phone,
     appointment_date: parsed.data.appointment_date,
@@ -210,7 +321,7 @@ export async function createAdminAppointmentAction(payload: {
     end_time: endTime,
     status: "confirmed",
     customer_note: parsed.data.customer_note ?? "",
-    admin_note: "Admin tarafından eklendi",
+    admin_note: `${session.displayName} tarafından eklendi`,
   });
 
   if (error) {
@@ -222,6 +333,7 @@ export async function createAdminAppointmentAction(payload: {
 
   revalidatePath("/admin");
   revalidatePath("/admin/randevular");
+  revalidatePath("/admin/kasa");
   revalidatePath("/randevu");
   return { success: true, message: "Randevu onaylı olarak eklendi." };
 }
@@ -654,4 +766,186 @@ export async function deleteContactMessageAction(
 
   revalidatePath("/admin/mesajlar");
   return { success: true, message: "Mesaj silindi." };
+}
+
+// --- Berber Yönetimi (Yönetici Berber) ---
+
+export async function upsertBarberAction(params: {
+  id?: string;
+  name: string;
+  title?: string;
+  pin: string;
+  commission_rate: number;
+  is_active: boolean;
+}): Promise<AdminActionResult> {
+  await assertManagerOrThrow();
+  const parsed = barberSchema.safeParse(params);
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Geçersiz berber bilgisi.",
+    };
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    upsertDevBarber({
+      id: params.id,
+      name: parsed.data.name,
+      title: parsed.data.title ?? "Berber",
+      pin: parsed.data.pin,
+      commission_rate: parsed.data.commission_rate,
+      is_active: parsed.data.is_active,
+    });
+    revalidatePath("/admin/berberler");
+    revalidatePath("/admin/randevular");
+    revalidatePath("/admin/kasa");
+    revalidatePath("/admin/login");
+    return {
+      success: true,
+      message: params.id ? "Berber güncellendi." : "Yeni berber eklendi.",
+    };
+  }
+
+  const payload = {
+    name: parsed.data.name,
+    title: parsed.data.title ?? "Berber",
+    pin: parsed.data.pin,
+    commission_rate: parsed.data.commission_rate,
+    is_active: parsed.data.is_active,
+  };
+
+  if (params.id) {
+    const { error } = await supabase
+      .from("barbers")
+      .update(payload)
+      .eq("id", params.id);
+    if (error) {
+      return { success: false, message: "Berber güncellenemedi." };
+    }
+  } else {
+    const { error } = await supabase.from("barbers").insert(payload);
+    if (error) {
+      return { success: false, message: "Berber eklenemedi." };
+    }
+  }
+
+  revalidatePath("/admin/berberler");
+  revalidatePath("/admin/randevular");
+  revalidatePath("/admin/kasa");
+  revalidatePath("/admin/login");
+  return {
+    success: true,
+    message: params.id ? "Berber güncellendi." : "Yeni berber eklendi.",
+  };
+}
+
+export async function deleteBarberAction(id: string): Promise<AdminActionResult> {
+  await assertManagerOrThrow();
+  const supabase = await createClient();
+  if (!supabase) {
+    const ok = deleteDevBarber(id);
+    if (!ok) {
+      return { success: false, message: "Berber bulunamadı." };
+    }
+    revalidatePath("/admin/berberler");
+    revalidatePath("/admin/randevular");
+    revalidatePath("/admin/kasa");
+    revalidatePath("/admin/login");
+    return { success: true, message: "Berber silindi." };
+  }
+
+  const { error } = await supabase.from("barbers").delete().eq("id", id);
+  if (error) {
+    return { success: false, message: "Berber silinemedi." };
+  }
+
+  revalidatePath("/admin/berberler");
+  revalidatePath("/admin/randevular");
+  revalidatePath("/admin/kasa");
+  revalidatePath("/admin/login");
+  return { success: true, message: "Berber silindi." };
+}
+
+// --- Kasa Paneli İşlemleri (Yönetici Berber) ---
+
+export async function createKasaEntryAction(params: {
+  type: KasaEntryType;
+  amount: number;
+  payment_method: PaymentMethod;
+  description: string;
+  entry_date: string;
+  barber_id?: string | null;
+  barber_name?: string | null;
+}): Promise<AdminActionResult> {
+  const session = await assertManagerOrThrow();
+  const parsed = kasaEntrySchema.safeParse(params);
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Geçersiz kasa kaydı.",
+    };
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    let resolvedBarberName = params.barber_name ?? null;
+    if (parsed.data.barber_id && !resolvedBarberName) {
+      resolvedBarberName =
+        getDevBarberById(parsed.data.barber_id)?.name ?? null;
+    }
+
+    createDevKasaEntry({
+      type: parsed.data.type,
+      amount: parsed.data.amount,
+      payment_method: parsed.data.payment_method,
+      description: parsed.data.description,
+      entry_date: parsed.data.entry_date,
+      barber_id: parsed.data.barber_id || null,
+      barber_name: resolvedBarberName,
+      created_by: session.displayName,
+    });
+    revalidatePath("/admin/kasa");
+    return { success: true, message: "Kasa hareketi kaydedildi." };
+  }
+
+  const { error } = await supabase.from("kasa_entries").insert({
+    type: parsed.data.type,
+    amount: parsed.data.amount,
+    payment_method: parsed.data.payment_method,
+    description: parsed.data.description,
+    entry_date: parsed.data.entry_date,
+    barber_id: parsed.data.barber_id || null,
+    created_by: session.displayName,
+  });
+
+  if (error) {
+    return { success: false, message: "Kasa hareketi kaydedilemedi." };
+  }
+
+  revalidatePath("/admin/kasa");
+  return { success: true, message: "Kasa hareketi kaydedildi." };
+}
+
+export async function deleteKasaEntryAction(
+  id: string
+): Promise<AdminActionResult> {
+  await assertManagerOrThrow();
+  const supabase = await createClient();
+  if (!supabase) {
+    const ok = deleteDevKasaEntry(id);
+    if (!ok) {
+      return { success: false, message: "Kayıt bulunamadı." };
+    }
+    revalidatePath("/admin/kasa");
+    return { success: true, message: "Kasa kaydı silindi." };
+  }
+
+  const { error } = await supabase.from("kasa_entries").delete().eq("id", id);
+  if (error) {
+    return { success: false, message: "Kasa kaydı silinemedi." };
+  }
+
+  revalidatePath("/admin/kasa");
+  return { success: true, message: "Kasa kaydı silindi." };
 }

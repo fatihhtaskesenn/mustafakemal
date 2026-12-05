@@ -8,7 +8,8 @@ export function InstagramReelsSection({
   reels: InstagramReelItem[];
   instagramUrl: string;
 }) {
-  const profileUrl = instagramUrl || "https://instagram.com/ardaressmi/reels/";
+  const profileUrl =
+    instagramUrl || "https://www.instagram.com/mustafakemal_hairstudio/reels/";
 
   if (reels.length === 0) {
     return (
@@ -30,13 +31,22 @@ export function InstagramReelsSection({
     );
   }
 
+  const gridClass =
+    reels.length === 1
+      ? "mx-auto max-w-xs"
+      : reels.length === 2
+        ? "mx-auto grid max-w-2xl grid-cols-2 gap-3"
+        : reels.length === 3
+          ? "mx-auto grid max-w-4xl grid-cols-2 gap-3 lg:grid-cols-3"
+          : "grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4";
+
   return (
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+    <div className={gridClass}>
       {reels.map((reel) =>
         reel.kind === "embed" ? (
           <div
             key={reel.id}
-            className="aspect-[9/16] overflow-hidden rounded-2xl bg-black"
+            className="aspect-[9/16] overflow-hidden rounded-2xl bg-black shadow-[0_24px_48px_rgba(0,0,0,0.5)]"
           >
             <iframe
               src={reel.media_url}
@@ -50,7 +60,7 @@ export function InstagramReelsSection({
         ) : (
           <div
             key={reel.id}
-            className="aspect-[9/16] overflow-hidden rounded-2xl bg-black"
+            className="aspect-[9/16] overflow-hidden rounded-2xl bg-black shadow-[0_24px_48px_rgba(0,0,0,0.5)]"
           >
             <video
               src={reel.media_url}

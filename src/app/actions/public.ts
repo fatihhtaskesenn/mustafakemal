@@ -177,6 +177,25 @@ export async function createAppointmentAction(
     status: string;
   }>
 > {
+  void payload;
+  return {
+    success: false,
+    message:
+      "Online randevu kapalıdır. Randevu için lütfen bizimle iletişime geçin.",
+  };
+}
+
+export async function createAppointmentActionLegacyUnused(
+  payload: unknown
+): Promise<
+  ActionResult<{
+    id: string;
+    appointment_date: string;
+    start_time: string;
+    end_time: string;
+    status: string;
+  }>
+> {
   const parsed = appointmentSchema.safeParse(payload);
   if (!parsed.success) {
     return {

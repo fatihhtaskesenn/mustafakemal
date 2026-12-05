@@ -2,7 +2,7 @@ import type { BusinessSettings, GalleryImage, Service } from "@/types/database";
 
 export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
   id: 1,
-  business_name: "arda ressmi",
+  business_name: "Mustafa Kemal Hair Studio",
   tagline: "Geleneksel Ustalık, Modern Stil",
   description:
     "Kişiye özel saç ve sakal tasarımı, sıcak havlu bakımı ve sakin atmosferiyle modern erkek berberi.",
@@ -13,14 +13,14 @@ export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
   hero_subtitle:
     "Saç kesimi, sakal tasarımı ve geleneksel sıcak havlu ritüeli için saniyeler içinde online randevunuzu oluşturun.",
   hero_image_path: null,
-  logo_path: "/media/ardaresmipng.png",
-  address: "İbrahimli Mahallesi 35003 Nolu Cadde, Bostan Sitesi No: 14/6, Gaziantep",
-  phone: "+90 539 723 34 07",
-  whatsapp: "905397233407",
-  instagram: "https://instagram.com/ardaressmi",
-  tiktok: "https://www.tiktok.com/@ardaressmidesigner",
+  logo_path: "/media/mustafakemallogo.png",
+  address: "",
+  phone: "+90 537 790 24 22",
+  whatsapp: "905377902422",
+  instagram: "https://www.instagram.com/mustafakemal_hairstudio/",
+  tiktok: "https://www.tiktok.com/@mustafakemal_hairstudio",
   maps_url:
-    "https://www.google.com/maps/place/Arda+Ressmi/@37.0788938,37.3244224,17z/data=!4m6!3m5!1s0x1531e11ce272cb35:0xfd1d2e9837f7af27!8m2!3d37.0788943!4d37.3246573!16s%2Fg%2F11_0t1y667?hl=tr&entry=ttu&g_ep=EgoyMDI2MTIwMS4wIKXMDSoASAFQAw%3D%3D",
+    "https://www.google.com/maps/place//data=!4m2!3m1!1s0x1531e1d7c4f74e0f:0x989f01b71a3b80c7?sa=X&ved=1t:8290&ictx=111",
   footer_text: "Özenli kesim, sakin atmosfer ve dakik randevu deneyimi.",
   working_hours: {
     monday: { is_open: true, open: "09:00", close: "20:00" },
@@ -69,7 +69,7 @@ export const FALLBACK_SERVICES: Service[] = [
   },
   {
     id: "00000000-0000-4000-8000-000000000003",
-    name: "Ardaressmi VIP traş",
+    name: "VIP Bakım & Traş",
     description:
       "Özel saç ve sakal tasarımı, çift sıcak havlu ritüeli, cilt bakımı ve özel stil bitirişi.",
     price: 2500,
@@ -121,65 +121,4 @@ export const FALLBACK_SERVICES: Service[] = [
   },
 ];
 
-export const FALLBACK_GALLERY: GalleryImage[] = [
-  {
-    id: "gallery-1",
-    storage_path: "/media/gallery/1.png",
-    alt_text: "Arda Ressmi galeri çalışması 1",
-    caption: "",
-    category: "sac",
-    sort_order: 1,
-    is_visible: true,
-    created_at: "",
-  },
-  {
-    id: "gallery-2",
-    storage_path: "/media/gallery/2.png",
-    alt_text: "Arda Ressmi galeri çalışması 2",
-    caption: "",
-    category: "sac",
-    sort_order: 2,
-    is_visible: true,
-    created_at: "",
-  },
-  {
-    id: "gallery-3",
-    storage_path: "/media/gallery/3.png",
-    alt_text: "Arda Ressmi galeri çalışması 3",
-    caption: "",
-    category: "sac",
-    sort_order: 3,
-    is_visible: true,
-    created_at: "",
-  },
-  {
-    id: "gallery-4",
-    storage_path: "/media/gallery/4.png",
-    alt_text: "Arda Ressmi galeri çalışması 4",
-    caption: "",
-    category: "sac",
-    sort_order: 4,
-    is_visible: true,
-    created_at: "",
-  },
-  {
-    id: "gallery-5",
-    storage_path: "/media/gallery/5.png",
-    alt_text: "Arda Ressmi galeri çalışması 5",
-    caption: "",
-    category: "mekan",
-    sort_order: 5,
-    is_visible: true,
-    created_at: "",
-  },
-  {
-    id: "gallery-6",
-    storage_path: "/media/gallery/6.png",
-    alt_text: "Arda Ressmi galeri çalışması 6",
-    caption: "",
-    category: "detay",
-    sort_order: 6,
-    is_visible: true,
-    created_at: "",
-  },
-];
+export const FALLBACK_GALLERY: GalleryImage[] = [];

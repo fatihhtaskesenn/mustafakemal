@@ -1,8 +1,10 @@
+import { requireManager } from "@/lib/auth/admin";
 import { getBusinessSettings } from "@/lib/data/public";
 import { getDevReelUrls } from "@/lib/data/dev-store";
 import { SiteContentManager } from "@/components/admin/site-content-manager";
 
 export default async function AdminSiteContentPage() {
+  await requireManager();
   const { settings } = await getBusinessSettings();
   const initialReelUrls =
     settings.reel_urls && settings.reel_urls.some((u) => u.trim().length > 0)

@@ -35,7 +35,7 @@ export default async function HomePage() {
       <IntroHeroVideo />
 
       {/* Hero Text, Reels & CTA Section */}
-      <section className="border-b border-border-subtle bg-canvas">
+      <section className="border-b border-border-subtle bg-transparent">
         <div className="mx-auto max-w-6xl px-4 pt-4 pb-16 sm:px-6 md:pt-6 md:pb-20 space-y-10">
           <div className="mx-auto max-w-4xl text-center">
             <h1 className="font-display text-4xl font-bold leading-[1.12] text-ink sm:text-5xl lg:text-6xl">
@@ -43,17 +43,107 @@ export default async function HomePage() {
             </h1>
           </div>
 
-          <InstagramReelsSection
-            reels={reels}
-            instagramUrl={settings.instagram}
-          />
+          <div className="grid gap-8 lg:grid-cols-12 items-stretch">
+            {/* Phone Mockup for Reels Video */}
+            <div className="lg:col-span-4 flex items-center justify-center">
+              <div className="relative w-full max-w-[290px] rounded-[2.75rem] bg-[#141418] p-2.5 sm:p-3 shadow-[0_28px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/15">
+                {/* Side hardware buttons */}
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-[3px] top-24 h-8 w-[3px] rounded-l-sm bg-white/20"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-[3px] top-36 h-11 w-[3px] rounded-l-sm bg-white/20"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-[3px] top-28 h-12 w-[3px] rounded-r-sm bg-white/20"
+                />
+
+                {/* Phone Screen */}
+                <div className="relative overflow-hidden rounded-[2.15rem] bg-black">
+                  {/* Dynamic Island */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-2.5 left-1/2 z-20 flex h-5 w-20 -translate-x-1/2 items-center justify-end rounded-full bg-black/90 pr-2 ring-1 ring-white/10"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#1a2238] ring-1 ring-white/15" />
+                  </div>
+
+                  <InstagramReelsSection
+                    reels={reels.slice(0, 1)}
+                    instagramUrl={settings.instagram}
+                  />
+
+                  {/* Home Indicator */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-2 left-1/2 z-20 h-1 w-24 -translate-x-1/2 rounded-full bg-white/55"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Tablet Mockup for Map */}
+            <div className="lg:col-span-8 flex flex-col gap-3">
+              <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+                <div className="space-y-0.5">
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink leading-tight">
+                    Neredeyiz?
+                  </h2>
+                  <p className="text-sm text-ink-secondary">
+                    İbrahimli, 35003 Cd. Cadde Bostan Sitesi No: 14/6 — Şehitkamil / Gaziantep
+                  </p>
+                </div>
+                {settings.maps_url && (
+                  <a
+                    href={settings.maps_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline"
+                  >
+                    Yol Tarifi Al →
+                  </a>
+                )}
+              </div>
+
+              <div className="relative flex flex-1 flex-col rounded-[2rem] bg-[#141418] p-3 sm:p-3.5 shadow-[0_28px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/15 min-h-[360px]">
+                {/* Tablet Top Camera */}
+                <div
+                  aria-hidden="true"
+                  className="mb-2 flex items-center justify-center"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
+                </div>
+
+                {/* Tablet Screen */}
+                <div className="relative flex-1 overflow-hidden rounded-[1.35rem] bg-black">
+                  <iframe
+                    src={
+                      settings.maps_url &&
+                      (settings.maps_url.includes("output=embed") ||
+                        settings.maps_url.includes("/maps/embed"))
+                        ? settings.maps_url
+                        : "https://maps.google.com/maps?q=37.0788943,37.3246573&z=17&iwloc=near&output=embed"
+                    }
+                    title={`${settings.business_name} Konumu`}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    className="h-full w-full border-0 min-h-[320px]"
+                    allowFullScreen
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
 
           <div className="space-y-4 text-center">
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <Link href="/randevu">
+              <Link href="/iletisim">
                 <Button size="lg">
-                  <Calendar className="h-4 w-4" />
-                  Online Randevu Al
+                  <Phone className="h-4 w-4" />
+                  Bize Ulaşın
                 </Button>
               </Link>
               <Link href="/hizmetler">
@@ -70,7 +160,7 @@ export default async function HomePage() {
               </div>
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-accent" />
-                <span>Dakik Randevu Sistemi</span>
+                <span>Özenli & Dakik Hizmet</span>
               </div>
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-accent" />
@@ -144,10 +234,10 @@ export default async function HomePage() {
                 </div>
 
                 <div className="flex flex-wrap gap-3 pt-2">
-                  <Link href="/randevu">
+                  <Link href="/iletisim">
                     <Button size="lg">
-                      <Calendar className="h-4 w-4" />
-                      Randevu Oluştur
+                      <Phone className="h-4 w-4" />
+                      İletişime Geç
                     </Button>
                   </Link>
                   {settings.maps_url && (

@@ -14,7 +14,7 @@ export default async function PublicLayout({
   const { settings } = await getBusinessSettings();
 
   return (
-    <div className="min-h-screen flex flex-col pb-20 md:pb-0">
+    <div className="min-h-screen flex flex-col pb-24 md:pb-0">
       <PublicHeader
         businessName={settings.business_name}
         logoPath={settings.logo_path}

@@ -187,7 +187,7 @@ export default async function ContactPage() {
             <div className="flex items-center gap-2">
               <MapPin className="h-5 w-5 text-accent" />
               <h2 className="font-display text-xl font-semibold text-ink">
-                Dükkan Konumu — Arda Ressmi
+                Dükkan Konumu — {settings.business_name}
               </h2>
             </div>
             {settings.maps_url && (
@@ -202,15 +202,26 @@ export default async function ContactPage() {
               </a>
             )}
           </div>
-          <div className="aspect-[16/9] sm:aspect-[21/9] w-full bg-muted">
-            <iframe
-              src="https://maps.google.com/maps?q=37.0788943,37.3246573&z=17&output=embed"
-              title="Arda Ressmi Konumu"
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="h-full w-full border-0"
-              allowFullScreen
-            />
+          <div className="aspect-[16/9] sm:aspect-[21/9] w-full bg-muted flex items-center justify-center">
+            {settings.maps_url ? (
+              <iframe
+                src={
+                  settings.maps_url.includes("output=embed") ||
+                  settings.maps_url.includes("/maps/embed")
+                    ? settings.maps_url
+                    : "https://maps.google.com/maps?q=37.0788943,37.3246573&z=17&iwloc=near&output=embed"
+                }
+                title={`${settings.business_name} Konumu`}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="h-full w-full border-0"
+                allowFullScreen
+              />
+            ) : (
+              <p className="text-sm text-ink-muted">
+                Harita konumu henüz eklenmedi.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>

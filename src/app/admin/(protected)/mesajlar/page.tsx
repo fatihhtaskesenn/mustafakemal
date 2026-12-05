@@ -1,8 +1,10 @@
+import { requireManager } from "@/lib/auth/admin";
 import { createClient } from "@/lib/supabase/server";
 import { MessagesManager } from "@/components/admin/messages-manager";
 import type { ContactMessage } from "@/types/database";
 
 export default async function AdminMessagesPage() {
+  await requireManager();
   const supabase = await createClient();
   const { data } = supabase
     ? await supabase

@@ -9,13 +9,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/hizmetler",
     "/galeri",
     "/iletisim",
-    "/randevu",
   ];
 
   return routes.map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: new Date(),
-    changeFrequency: route === "" || route === "/randevu" ? "daily" : "weekly",
-    priority: route === "" ? 1 : route === "/randevu" ? 0.9 : 0.8,
+    changeFrequency: route === "" ? "daily" : "weekly",
+    priority: route === "" ? 1 : 0.8,
   }));
 }

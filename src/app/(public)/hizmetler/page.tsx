@@ -76,10 +76,9 @@ export default async function ServicesPage() {
                       <Clock className="h-4 w-4 text-accent" />
                       Yaklaşık {formatDuration(service.duration_minutes)}
                     </span>
-                    <Link href={`/randevu?service=${service.id}`}>
-                      <Button size="sm">
-                        <Calendar className="h-3.5 w-3.5" />
-                        Randevu Al
+                    <Link href="/iletisim">
+                      <Button size="sm" variant="outline">
+                        Bilgi Al
                       </Button>
                     </Link>
                   </div>

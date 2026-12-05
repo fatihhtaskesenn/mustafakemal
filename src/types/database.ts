@@ -1,5 +1,11 @@
 export type UserRole = "user" | "admin";
 
+export type PanelRole = "manager" | "barber";
+
+export type PaymentMethod = "cash" | "card" | "transfer" | "debt";
+
+export type KasaEntryType = "income" | "expense";
+
 export type AppointmentStatus =
   | "pending"
   | "confirmed"
@@ -50,9 +56,38 @@ export interface Service {
   updated_at: string;
 }
 
+export interface Barber {
+  id: string;
+  name: string;
+  title: string;
+  pin: string;
+  commission_rate: number; // 0 - 100 (%)
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KasaEntry {
+  id: string;
+  type: KasaEntryType;
+  amount: number;
+  payment_method: PaymentMethod;
+  description: string;
+  entry_date: string; // YYYY-MM-DD
+  barber_id: string | null;
+  barber_name?: string | null;
+  appointment_id?: string | null;
+  created_by: string;
+  created_at: string;
+}
+
 export interface Appointment {
   id: string;
   service_id: string;
+  barber_id?: string | null;
+  barber_name?: string | null;
+  payment_method?: PaymentMethod | null;
+  final_price?: number | null;
   customer_name: string;
   customer_phone: string;
   appointment_date: string; // YYYY-MM-DD

@@ -4,20 +4,26 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
-  Check,
-  X,
-  CheckCheck,
-  UserX,
-  MessageCircle,
-  Clock,
-  Calendar,
+  ChevronLeft,
+  ChevronRight,
   Plus,
-  ChevronDown,
-  ChevronUp,
+  CheckCheck,
+  X,
+  Phone,
+  Clock,
+  User,
+  Scissors,
+  Banknote,
+  CreditCard,
+  ArrowRightLeft,
+  BookOpen,
 } from "lucide-react";
 import type {
   Appointment,
   AppointmentStatus,
+  Barber,
+  PanelRole,
+  PaymentMethod,
   Service,
   WorkingHours,
 } from "@/types/database";
@@ -43,32 +49,35 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils/cn";
 
-type ViewMode = "table" | "pending" | "all";
+type ViewMode = "daily" | "archive";
 
-function buildWhatsAppUrl(item: Appointment): string {
-  const digits = item.customer_phone.replace(/\D/g, "");
-  const waPhone = digits.startsWith("90")
-    ? digits
-    : digits.startsWith("0")
-      ? `90${digits.slice(1)}`
-      : `90${digits}`;
-  const text = `Merhaba ${item.customer_name}, ${formatDateTr(
-    item.appointment_date
-  )} saat ${formatTimeShort(item.start_time)} için ${
-    item.service?.name ?? "berber"
-  } randevunuz onaylanmıştır. Görüşmek üzere!`;
-  return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
-}
+const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  cash: "Nakit",
+  card: "Kredi Kartı",
+  transfer: "IBAN",
+  debt: "Borç",
+};
+
+const PAYMENT_STYLES: Record<PaymentMethod, string> = {
+  cash: "border-emerald-500/40 bg-emerald-500/20 text-emerald-300",
+  card: "border-sky-500/40 bg-sky-500/20 text-sky-300",
+  transfer: "border-amber-500/40 bg-amber-500/20 text-amber-300",
+  debt: "border-red-500/40 bg-red-500/20 text-red-300",
+};
 
 export function AppointmentsManager({
   initialAppointments,
   services,
+  barbers = [],
+  panelRole = "manager",
   todayStr,
   workingHours,
   slotIntervalMinutes,
 }: {
   initialAppointments: Appointment[];
   services: Service[];
+  barbers?: Barber[];
+  panelRole?: PanelRole;
   todayStr: string;
   workingHours: WorkingHours;
   slotIntervalMinutes: number;
@@ -76,23 +85,26 @@ export function AppointmentsManager({
   const router = useRouter();
   const { toast } = useToast();
 
-  const appointments = initialAppointments;
-
-  const [viewMode, setViewMode] = useState<ViewMode>("table");
+  const [viewMode, setViewMode] = useState<ViewMode>("daily");
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
-  const [showOtherDays, setShowOtherDays] = useState<boolean>(false);
-  const [statusFilter, setStatusFilter] = useState<AppointmentStatus | "all">(
-    "all"
-  );
+  const [selectedBarberId, setSelectedBarberId] = useState<string>("all");
+  const [showEmptySlots, setShowEmptySlots] = useState<boolean>(true);
   const [search, setSearch] = useState<string>("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
-  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+
+  // Complete Payment Modal
+  const [completeTarget, setCompleteTarget] = useState<Appointment | null>(
+    null
+  );
+  const [completePrice, setCompletePrice] = useState<string>("");
 
   // Manual Appointment Modal
   const [addOpen, setAddOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newServiceId, setNewServiceId] = useState(services[0]?.id ?? "");
+  const [newBarberId, setNewBarberId] = useState(barbers[0]?.id ?? "");
+  const [newPrice, setNewPrice] = useState("");
   const [newDate, setNewDate] = useState(todayStr);
   const [newTime, setNewTime] = useState("10:00");
   const [newName, setNewName] = useState("");
@@ -102,134 +114,104 @@ export function AppointmentsManager({
   const openManualAdd = (date: string, time?: string) => {
     setNewDate(date);
     if (time) setNewTime(time);
+    setNewPrice("");
+    setNewName("");
+    setNewPhone("");
+    setNewNote("");
+    if (!newBarberId && barbers.length > 0) {
+      setNewBarberId(
+        selectedBarberId !== "all" ? selectedBarberId : barbers[0].id
+      );
+    }
     setAddOpen(true);
   };
 
-  const upcomingDays = useMemo(() => {
-    const tomorrowStr = addDaysToDateString(todayStr, 1);
-    return Array.from({ length: 7 }, (_, i) => {
-      const date = addDaysToDateString(todayStr, i);
-      const dateObj = new Date(`${date}T00:00:00Z`);
-      const dayItems = appointments.filter(
-        (a) =>
-          a.appointment_date === date &&
-          a.status !== "cancelled" &&
-          a.status !== "no_show"
-      );
-      return {
-        date,
-        weekday: new Intl.DateTimeFormat("tr-TR", {
-          timeZone: "UTC",
-          weekday: "short",
-        }).format(dateObj),
-        dayNum: new Intl.DateTimeFormat("tr-TR", {
-          timeZone: "UTC",
-          day: "2-digit",
-        }).format(dateObj),
-        tag: date === todayStr ? "Bugün" : date === tomorrowStr ? "Yarın" : null,
-        totalCount: dayItems.length,
-        pendingCount: dayItems.filter((a) => a.status === "pending").length,
-      };
+  const openCompleteModal = (appt: Appointment) => {
+    setCompleteTarget(appt);
+    setCompletePrice(
+      appt.final_price !== undefined && appt.final_price !== null
+        ? String(appt.final_price)
+        : ""
+    );
+  };
+
+  // Last 4 days + today quick pills
+  const recentDays = useMemo(() => {
+    return [-4, -3, -2, -1, 0].map((offset) => {
+      const dateStr = addDaysToDateString(todayStr, offset);
+      const label =
+        offset === 0
+          ? "Bugün"
+          : offset === -1
+            ? "Dün"
+            : formatDateTr(dateStr).split(" ").slice(0, 2).join(" ");
+      return { dateStr, label };
     });
-  }, [appointments, todayStr]);
+  }, [todayStr]);
 
-  const counts = useMemo(() => {
-    return {
-      all: appointments.length,
-      pending: appointments.filter((a) => a.status === "pending").length,
-      todayActive: appointments.filter(
-        (a) =>
-          a.appointment_date === todayStr &&
-          a.status !== "cancelled" &&
-          a.status !== "no_show"
-      ).length,
-    };
-  }, [appointments, todayStr]);
+  // Filtered by selected barber
+  const barberFiltered = useMemo(() => {
+    if (selectedBarberId === "all") return initialAppointments;
+    return initialAppointments.filter((a) => a.barber_id === selectedBarberId);
+  }, [initialAppointments, selectedBarberId]);
 
-  // Full-day time slot table rows for selectedDate
-  const dayTableRows = useMemo(() => {
+  // Daily appointments for selectedDate
+  const dayAppointments = useMemo(() => {
+    return barberFiltered
+      .filter((a) => a.appointment_date === selectedDate)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time));
+  }, [barberFiltered, selectedDate]);
+
+  // Archive appointments (all dates, searchable)
+  const archiveAppointments = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase("tr-TR");
+    return barberFiltered
+      .filter((a) => {
+        if (!q) return true;
+        return (
+          a.customer_name.toLocaleLowerCase("tr-TR").includes(q) ||
+          a.customer_phone.includes(q) ||
+          (a.barber_name ?? "").toLocaleLowerCase("tr-TR").includes(q) ||
+          (a.service?.name ?? "").toLocaleLowerCase("tr-TR").includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const dCmp = b.appointment_date.localeCompare(a.appointment_date);
+        if (dCmp !== 0) return dCmp;
+        return b.start_time.localeCompare(a.start_time);
+      });
+  }, [barberFiltered, search]);
+
+  // Time slots for empty-slot view
+  const timeSlots = useMemo(() => {
     const dayKey = getDayKeyFromDateString(selectedDate);
     const schedule = workingHours[dayKey];
     const openMin = schedule?.is_open ? timeToMinutes(schedule.open) : 9 * 60;
     const closeMin = schedule?.is_open
       ? timeToMinutes(schedule.close)
       : 20 * 60;
-    const step = slotIntervalMinutes || 30;
-
-    const dayAppointments = appointments.filter(
-      (a) =>
-        a.appointment_date === selectedDate &&
-        a.status !== "cancelled" &&
-        a.status !== "no_show"
-    );
-
-    const rows: Array<{
-      time: string;
-      appointment: Appointment | null;
-      isContinuation: boolean;
-    }> = [];
-
+    const step = Math.max(15, slotIntervalMinutes || 30);
+    const list: string[] = [];
     for (let m = openMin; m < closeMin; m += step) {
-      const slotTime = minutesToTime(m);
-      const startingHere =
-        dayAppointments.find((a) => timeToMinutes(a.start_time) === m) ?? null;
-      const continuingHere = !startingHere
-        ? dayAppointments.find(
-            (a) =>
-              timeToMinutes(a.start_time) < m && timeToMinutes(a.end_time) > m
-          ) ?? null
-        : null;
-
-      if (continuingHere) {
-        rows.push({
-          time: slotTime,
-          appointment: continuingHere,
-          isContinuation: true,
-        });
-      } else {
-        rows.push({
-          time: slotTime,
-          appointment: startingHere,
-          isContinuation: false,
-        });
-      }
+      list.push(minutesToTime(m));
     }
-
-    return {
-      isOpen: schedule?.is_open ?? true,
-      rows,
-    };
-  }, [appointments, selectedDate, workingHours, slotIntervalMinutes]);
-
-  const listAppointments = useMemo(() => {
-    const list = appointments.filter((a) => {
-      if (viewMode === "pending" && a.status !== "pending") return false;
-      if (viewMode === "all" && statusFilter !== "all" && a.status !== statusFilter) {
-        return false;
-      }
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchName = a.customer_name.toLowerCase().includes(q);
-        const matchPhone = a.customer_phone.toLowerCase().includes(q);
-        if (!matchName && !matchPhone) return false;
-      }
-      return true;
-    });
-
-    return [...list].sort((a, b) => {
-      const dCmp = a.appointment_date.localeCompare(b.appointment_date);
-      if (dCmp !== 0) return viewMode === "all" ? -dCmp : dCmp;
-      return a.start_time.localeCompare(b.start_time);
-    });
-  }, [appointments, viewMode, statusFilter, search]);
+    return list;
+  }, [selectedDate, workingHours, slotIntervalMinutes]);
 
   const handleStatusChange = async (
     id: string,
     status: AppointmentStatus,
-    admin_note?: string
+    extra?: {
+      payment_method?: PaymentMethod | null;
+      final_price?: number | null;
+    }
   ) => {
     setBusyId(id);
-    const res = await updateAppointmentStatusAction({ id, status, admin_note });
+    const res = await updateAppointmentStatusAction({
+      id,
+      status,
+      ...extra,
+    });
     setBusyId(null);
 
     if (!res.success) {
@@ -244,8 +226,15 @@ export function AppointmentsManager({
   const handleManualCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreating(true);
+    const selectedBarber = barbers.find((b) => b.id === newBarberId);
     const res = await createAdminAppointmentAction({
       service_id: newServiceId,
+      barber_id: newBarberId || null,
+      barber_name: selectedBarber?.name ?? null,
+      final_price:
+        newPrice.trim() !== "" && !Number.isNaN(Number(newPrice))
+          ? Number(newPrice)
+          : null,
       appointment_date: newDate,
       start_time: newTime,
       customer_name: newName,
@@ -261,541 +250,445 @@ export function AppointmentsManager({
 
     toast({ title: "Eklendi", description: res.message, type: "success" });
     setAddOpen(false);
-    setNewName("");
-    setNewPhone("");
-    setNewNote("");
     setSelectedDate(newDate);
-    setViewMode("table");
     router.refresh();
   };
 
+  const renderCompactSlotCard = (appt: Appointment) => {
+    const isBusy = busyId === appt.id;
+    const priceVal = appt.final_price;
+
+    return (
+      <div
+        key={appt.id}
+        className="flex flex-col justify-between gap-2.5 rounded-xl border border-border-subtle bg-surface/90 p-3 transition-colors hover:border-accent/45"
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-1.5">
+            {appt.barber_name ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent truncate">
+                <User className="h-3 w-3 shrink-0" />
+                <span className="truncate">{appt.barber_name}</span>
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium text-ink-muted">
+                Berber atanmadı
+              </span>
+            )}
+            <AppointmentStatusBadge status={appt.status} />
+          </div>
+
+          <div>
+            <p className="font-display text-sm font-bold text-ink truncate">
+              {appt.customer_name}
+            </p>
+            <p className="text-[11px] text-ink-secondary truncate">
+              {appt.service?.name ?? "Hizmet"}
+              {appt.customer_phone ? ` • ${appt.customer_phone}` : ""}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 border-t border-border-subtle/60 pt-2">
+          <div className="flex items-center gap-1.5">
+            {priceVal !== undefined && priceVal !== null && (
+              <span className="font-display text-base font-bold text-accent tabular-nums">
+                {formatPrice(priceVal)}
+              </span>
+            )}
+            {appt.payment_method && (
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold",
+                  PAYMENT_STYLES[appt.payment_method]
+                )}
+              >
+                {PAYMENT_LABELS[appt.payment_method]}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1">
+            {appt.status !== "completed" && appt.status !== "cancelled" && (
+              <Button
+                size="sm"
+                disabled={isBusy}
+                onClick={() => openCompleteModal(appt)}
+                className="h-7 px-2 text-[11px]"
+              >
+                <CheckCheck className="h-3 w-3" />
+                Tamamla
+              </Button>
+            )}
+            {appt.status !== "cancelled" && (
+              <button
+                type="button"
+                disabled={isBusy}
+                title="İptal Et"
+                aria-label="İptal Et"
+                onClick={() => setCancelTarget(appt)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border-subtle text-red-300 hover:border-red-500/40 hover:bg-red-500/10 cursor-pointer disabled:opacity-50"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderAppointmentRow = (appt: Appointment, showDate = false) => {
+    const isBusy = busyId === appt.id;
+    const priceVal = appt.final_price;
+
+    return (
+      <div
+        key={appt.id}
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface/85 p-4 transition-colors hover:border-accent/35"
+      >
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-lg bg-muted px-2.5 py-1 text-xs font-bold text-ink tabular-nums">
+              <Clock className="h-3 w-3 text-accent" />
+              {showDate ? `${formatDateTr(appt.appointment_date)} • ` : ""}
+              {formatTimeShort(appt.start_time)} –{" "}
+              {formatTimeShort(appt.end_time)}
+            </span>
+
+            {appt.barber_name && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                <User className="h-3 w-3" />
+                {appt.barber_name}
+              </span>
+            )}
+
+            <AppointmentStatusBadge status={appt.status} />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="font-display text-base font-bold text-ink">
+              {appt.customer_name}
+            </p>
+            {appt.customer_phone && (
+              <a
+                href={`tel:${appt.customer_phone}`}
+                className="inline-flex items-center gap-1 text-xs text-ink-secondary hover:text-accent"
+              >
+                <Phone className="h-3 w-3" />
+                {appt.customer_phone}
+              </a>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+            <span className="inline-flex items-center gap-1">
+              <Scissors className="h-3 w-3 text-accent" />
+              {appt.service?.name ?? "Hizmet"}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+          <div className="flex flex-col sm:items-end gap-1">
+            {priceVal !== undefined && priceVal !== null && (
+              <span className="font-display text-xl sm:text-2xl font-bold text-accent tabular-nums leading-none">
+                {formatPrice(priceVal)}
+              </span>
+            )}
+            {appt.payment_method && (
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
+                  PAYMENT_STYLES[appt.payment_method]
+                )}
+              >
+                {PAYMENT_LABELS[appt.payment_method]}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {appt.status !== "completed" && appt.status !== "cancelled" && (
+              <Button
+                size="sm"
+                disabled={isBusy}
+                onClick={() => openCompleteModal(appt)}
+                className="h-9 px-3 text-xs"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                Tamamla
+              </Button>
+            )}
+            {appt.status !== "cancelled" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isBusy}
+                onClick={() => setCancelTarget(appt)}
+                className="h-9 px-2.5 text-xs text-red-300 hover:border-red-500/40"
+              >
+                <X className="h-3.5 w-3.5" />
+                İptal
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold text-ink">
-            Randevu Tablosu
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink">
+            Randevu Kayıtları
           </h1>
-          <p className="text-sm text-ink-secondary mt-0.5">
-            {formatDateTr(selectedDate)} • Bugün {counts.todayActive} aktif
-            randevu
+          <p className="text-xs sm:text-sm text-ink-secondary">
+            Hangi berberin hangi saatte hangi müşteriyi aldığı ve tüm geçmiş
+            kayıtlar.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            onClick={() => setShowOtherDays((prev) => !prev)}
-          >
-            <Calendar className="h-4 w-4" />
-            Sonraki Günleri Görüntüle
-            {showOtherDays ? (
-              <ChevronUp className="h-4 w-4" />
-            ) : (
-              <ChevronDown className="h-4 w-4" />
-            )}
-          </Button>
-
-          <Button
-            size="md"
-            onClick={() => openManualAdd(selectedDate)}
-            className="bg-[#6B3354] hover:bg-[#562642] text-white shadow-xs"
-          >
-            <Plus className="h-4 w-4" />
-            Manuel Randevu Ekle
-          </Button>
-        </div>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => openManualAdd(selectedDate)}
+        >
+          <Plus className="h-4 w-4" />
+          Manuel Randevu Ekle
+        </Button>
       </div>
 
-      {/* Collapsible Other Days Picker */}
-      {showOtherDays && (
-        <Card className="border-t-4 border-t-accent">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-ink">
-                  Gün Seçin
-                </span>
-                {selectedDate !== todayStr && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setSelectedDate(todayStr);
-                      setViewMode("table");
-                    }}
-                    className="h-8 text-xs"
-                  >
-                    Bugüne Dön
-                  </Button>
+      {/* View Mode & Barber Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl bg-muted/70 p-1">
+          <button
+            type="button"
+            onClick={() => setViewMode("daily")}
+            className={cn(
+              "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+              viewMode === "daily"
+                ? "bg-brand text-white shadow-xs"
+                : "text-ink-secondary hover:text-ink"
+            )}
+          >
+            Günlük Görünüm
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("archive")}
+            className={cn(
+              "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+              viewMode === "archive"
+                ? "bg-brand text-white shadow-xs"
+                : "text-ink-secondary hover:text-ink"
+            )}
+          >
+            Tüm Arşiv ({barberFiltered.length})
+          </button>
+        </div>
+
+        {barbers.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedBarberId("all")}
+              className={cn(
+                "rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                selectedBarberId === "all"
+                  ? "bg-accent text-white"
+                  : "border border-border-subtle bg-surface/70 text-ink-secondary hover:text-ink"
+              )}
+            >
+              Tümü
+            </button>
+            {barbers.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setSelectedBarberId(b.id)}
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                  selectedBarberId === b.id
+                    ? "bg-accent text-white"
+                    : "border border-border-subtle bg-surface/70 text-ink-secondary hover:text-ink"
                 )}
+              >
+                {b.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Daily View */}
+      {viewMode === "daily" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface/75 px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedDate(addDaysToDateString(selectedDate, -1))
+                  }
+                  aria-label="Önceki gün"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-border-subtle bg-muted/60 text-ink hover:border-accent/50 cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <Input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="h-9 w-auto text-xs font-semibold"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedDate(addDaysToDateString(selectedDate, 1))
+                  }
+                  aria-label="Sonraki gün"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-border-subtle bg-muted/60 text-ink hover:border-accent/50 cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
-              <Input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setViewMode("table");
-                }}
-                aria-label="Farklı bir tarih seç"
-                className="h-9 w-auto text-xs"
-              />
+
+              {/* Quick last 4 days + Today */}
+              <div className="flex flex-wrap items-center gap-1">
+                {recentDays.map((d) => (
+                  <button
+                    key={d.dateStr}
+                    type="button"
+                    onClick={() => setSelectedDate(d.dateStr)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                      selectedDate === d.dateStr
+                        ? "bg-brand text-white shadow-xs"
+                        : "bg-muted/60 text-ink-secondary hover:text-ink"
+                    )}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7 sm:gap-2">
-              {upcomingDays.map((day) => {
-                const active = selectedDate === day.date;
-                return (
-                  <button
-                    key={day.date}
+            <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showEmptySlots}
+                onChange={(e) => setShowEmptySlots(e.target.checked)}
+                className="h-4 w-4 rounded accent-accent"
+              />
+              Boş saatleri göster
+            </label>
+          </div>
+
+          {!showEmptySlots ? (
+            dayAppointments.length === 0 ? (
+              <Card>
+                <CardContent className="p-8 text-center space-y-3">
+                  <p className="text-sm text-ink-secondary">
+                    {formatDateTr(selectedDate)} tarihinde kayıtlı randevu
+                    bulunmuyor.
+                  </p>
+                  <Button
                     type="button"
-                    onClick={() => {
-                      setSelectedDate(day.date);
-                      setViewMode("table");
-                    }}
-                    className={cn(
-                      "relative flex min-w-0 flex-col items-center rounded-xl border px-1.5 py-2.5 transition-all cursor-pointer",
-                      active
-                        ? "border-brand bg-brand text-white shadow-sm"
-                        : "border-border-subtle bg-canvas text-ink hover:border-border-strong"
-                    )}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openManualAdd(selectedDate)}
                   >
-                    {day.pendingCount > 0 && (
-                      <span
-                        title={`${day.pendingCount} onay bekleyen`}
-                        className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent"
-                      />
-                    )}
-                    <span
-                      className={cn(
-                        "text-[11px] uppercase",
-                        active ? "text-white/80" : "text-ink-muted"
+                    <Plus className="h-4 w-4" />
+                    Bu Güne Randevu Ekle
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-2.5">
+                {dayAppointments.map((appt) => renderAppointmentRow(appt, false))}
+              </div>
+            )
+          ) : (
+            <div className="divide-y divide-border-subtle/50 rounded-2xl border border-border-subtle bg-surface/65 overflow-hidden">
+              {timeSlots.map((slot) => {
+                const slotMin = timeToMinutes(slot);
+                const slotAppts = dayAppointments.filter(
+                  (a) =>
+                    timeToMinutes(a.start_time) === slotMin &&
+                    a.status !== "cancelled"
+                );
+                return (
+                  <div
+                    key={slot}
+                    className="flex flex-col sm:flex-row sm:items-start gap-2.5 p-3"
+                  >
+                    <div className="flex items-center justify-between sm:w-20 sm:flex-col sm:items-start shrink-0 gap-1 pt-0.5">
+                      <span className="text-xs font-bold text-ink tabular-nums">
+                        {slot}
+                      </span>
+                      {slotAppts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openManualAdd(selectedDate, slot)}
+                          className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:underline cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" /> Ekle
+                        </button>
                       )}
-                    >
-                      {day.weekday}
-                    </span>
-                    <span className="font-display text-2xl font-bold leading-tight">
-                      {day.dayNum}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-[10px] font-medium mt-0.5",
-                        active ? "text-white/90" : "text-ink-secondary"
+                    </div>
+                    <div className="flex-1">
+                      {slotAppts.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => openManualAdd(selectedDate, slot)}
+                          className="flex w-full items-center justify-between rounded-xl border border-dashed border-border-subtle px-3 py-2 text-xs text-ink-muted hover:border-accent/40 hover:text-ink transition-colors cursor-pointer"
+                        >
+                          <span>Boş saat</span>
+                          <span className="inline-flex items-center gap-1 text-accent font-medium">
+                            <Plus className="h-3.5 w-3.5" /> Ekle
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                          {slotAppts.map((appt) => renderCompactSlotCard(appt))}
+                        </div>
                       )}
-                    >
-                      {day.tag
-                        ? `${day.tag} • ${day.totalCount}`
-                        : `${day.totalCount} kayıt`}
-                    </span>
-                  </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Mode Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setViewMode("table")}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium border transition-colors cursor-pointer",
-            viewMode === "table"
-              ? "bg-[#2F343A] text-white border-[#2F343A]"
-              : "bg-surface text-ink-secondary border-border-subtle hover:border-[#3F444A]"
           )}
-        >
-          <Calendar className="h-3.5 w-3.5" />
-          Günün Tablosu ({selectedDate === todayStr ? "Bugün" : selectedDate})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setViewMode("pending")}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium border transition-colors cursor-pointer",
-            viewMode === "pending"
-              ? "bg-[#6B3354] text-white border-[#6B3354]"
-              : "bg-surface text-ink-secondary border-border-subtle hover:border-[#6B3354]"
-          )}
-        >
-          <Clock className="h-3.5 w-3.5" />
-          Onay Bekleyenler ({counts.pending})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setViewMode("all")}
-          className={cn(
-            "rounded-full px-4 py-1.5 text-sm font-medium border transition-colors cursor-pointer",
-            viewMode === "all"
-              ? "bg-[#2F343A] text-white border-[#2F343A]"
-              : "bg-surface text-ink-secondary border-border-subtle hover:border-[#3F444A]"
-          )}
-        >
-          Tüm Kayıtlar ({counts.all})
-        </button>
-      </div>
-
-      {/* FULL-DAY TABLE VIEW (Fixed proportional 3-column layout, Nardo Gray & Plum aesthetic) */}
-      {viewMode === "table" && (
-        <Card className="overflow-hidden border-[#D5D8DC] shadow-sm">
-          {!dayTableRows.isOpen && (
-            <div className="border-b border-[#D5D8DC] bg-[#ECEEF0] px-4 py-2.5 text-xs font-medium text-[#3F444A]">
-              Not: İşletme bu günde normal çalışma saatlerinde kapalı görünüyor.
-            </div>
-          )}
-
-          {/* Table Header */}
-          <div className="grid grid-cols-[72px_1fr_auto] sm:grid-cols-[88px_1fr_auto] items-center gap-3 bg-[#2F343A] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-white/90">
-            <div>Saat</div>
-            <div>Müşteri</div>
-            <div className="text-right">İşlem</div>
-          </div>
-
-          <div className="divide-y divide-[#D8DCE1]">
-            {dayTableRows.rows.map((row, rowIndex) => {
-              const appt = row.appointment;
-              const isEven = rowIndex % 2 === 0;
-
-              if (!appt) {
-                return (
-                  <div
-                    key={row.time}
-                    className={cn(
-                      "grid grid-cols-[72px_1fr_auto] sm:grid-cols-[88px_1fr_auto] items-center gap-3 px-4 h-[68px] hover:bg-[#EAECEF] transition-colors",
-                      isEven ? "bg-[#FAF9F7]" : "bg-[#F3F4F6]"
-                    )}
-                  >
-                    <div className="font-semibold text-sm text-[#6B727B] whitespace-nowrap">
-                      {row.time}
-                    </div>
-                    <div className="min-w-0">
-                      <span className="inline-flex items-center text-xs font-medium text-[#4A5058] bg-[#E8EAED] px-2.5 py-1 rounded-full">
-                        Boş
-                      </span>
-                    </div>
-                    <div className="shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => openManualAdd(selectedDate, row.time)}
-                        className="h-8 px-2.5 text-xs text-[#3F444A] hover:bg-[#E3E6EA] hover:text-[#1F2328]"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Ekle
-                      </Button>
-                    </div>
-                  </div>
-                );
-              }
-
-              if (row.isContinuation) {
-                return (
-                  <div
-                    key={row.time}
-                    className="grid grid-cols-[72px_1fr_auto] sm:grid-cols-[88px_1fr_auto] items-center gap-3 px-4 h-[68px] border-l-4 border-l-[#9AA1A9] bg-[#F2F3F5] text-xs text-[#555B63]"
-                  >
-                    <div className="font-medium whitespace-nowrap">
-                      {row.time}
-                    </div>
-                    <div className="min-w-0 truncate italic">
-                      ↳ {appt.customer_name} (devam ediyor —{" "}
-                      {formatTimeShort(appt.end_time)})
-                    </div>
-                    <div className="shrink-0" />
-                  </div>
-                );
-              }
-
-              const isPending = appt.status === "pending";
-              const isBusy = busyId === appt.id;
-
-              return (
-                <div
-                  key={row.time}
-                  className={cn(
-                    "grid grid-cols-[72px_1fr_auto] sm:grid-cols-[88px_1fr_auto] items-center gap-3 px-4 h-[68px] border-l-4 transition-colors",
-                    isPending
-                      ? "border-l-[#6B3354] bg-[#F7EFF4]"
-                      : isEven
-                        ? "border-l-[#3F444A] bg-white"
-                        : "border-l-[#3F444A] bg-[#F6F7F9]"
-                  )}
-                >
-                  <div className="whitespace-nowrap">
-                    <span
-                      className={cn(
-                        "inline-block rounded-md px-2 py-0.5 text-sm font-bold leading-tight",
-                        isPending
-                          ? "bg-[#EAD8E3] text-[#562642]"
-                          : "bg-[#ECEEF0] text-[#2F343A]"
-                      )}
-                    >
-                      {row.time}
-                    </span>
-                    <span className="text-[11px] text-[#6B727B] block leading-tight mt-0.5 pl-1">
-                      {formatTimeShort(appt.end_time)}
-                    </span>
-                  </div>
-
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-sm font-semibold text-ink truncate">
-                        {appt.customer_name}
-                      </span>
-                      <AppointmentStatusBadge status={appt.status} />
-                    </div>
-                    <p className="text-xs text-ink-secondary truncate">
-                      {appt.service?.name ?? "Hizmet"} •{" "}
-                      <a
-                        href={`tel:${appt.customer_phone}`}
-                        className="hover:text-ink underline"
-                      >
-                        {appt.customer_phone}
-                      </a>
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {isPending && (
-                      <Button
-                        size="sm"
-                        disabled={isBusy}
-                        title="Onayla"
-                        aria-label="Onayla"
-                        onClick={() => handleStatusChange(appt.id, "confirmed")}
-                        className="h-8 px-2.5 bg-[#6B3354] hover:bg-[#562642] text-white text-xs"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">Onayla</span>
-                      </Button>
-                    )}
-                    <a
-                      href={buildWhatsAppUrl(appt)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="WhatsApp Bilgi Gönder"
-                      aria-label="WhatsApp Bilgi Gönder"
-                    >
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 w-8 p-0 sm:w-auto sm:px-2.5 text-xs border-[#1f6f4a]/40 text-[#1f6f4a] hover:bg-[#eaf6ef]"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        <span className="hidden md:inline">WhatsApp</span>
-                      </Button>
-                    </a>
-                    {appt.status !== "completed" && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={isBusy}
-                        title="Tamamlandı"
-                        aria-label="Tamamlandı"
-                        onClick={() => handleStatusChange(appt.id, "completed")}
-                        className="h-8 w-8 p-0 sm:w-auto sm:px-2.5 text-xs bg-[#ECEEF0] hover:bg-[#DFE2E6] text-[#2F343A] border-[#D5D8DC]"
-                      >
-                        <CheckCheck className="h-3.5 w-3.5" />
-                        <span className="hidden md:inline">Tamam</span>
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      disabled={isBusy}
-                      title="İptal Et"
-                      aria-label="İptal Et"
-                      onClick={() => setCancelTarget(appt)}
-                      className="h-8 w-8 p-0 sm:w-auto sm:px-2.5 text-xs"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-      )}
-
-      {/* PENDING / ALL LIST VIEW */}
-      {viewMode !== "table" && (
+        </div>
+      ) : (
+        /* Archive View (All Past & Future Appointments) */
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
-              <Input
-                placeholder="Müşteri adı veya telefon ara..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9 bg-surface"
-              />
-            </div>
-            {viewMode === "all" && (
-              <select
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as AppointmentStatus | "all")
-                }
-                aria-label="Duruma göre filtrele"
-                className="h-11 rounded-md border border-border-strong bg-surface px-3 text-sm text-ink"
-              >
-                <option value="all">Tüm Durumlar</option>
-                <option value="pending">Bekliyor</option>
-                <option value="confirmed">Onaylandı</option>
-                <option value="completed">Tamamlandı</option>
-                <option value="cancelled">İptal</option>
-                <option value="no_show">Gelmedi</option>
-              </select>
-            )}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+            <Input
+              placeholder="Müşteri adı, telefon, berber veya hizmet ara..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-10"
+            />
           </div>
 
-          {listAppointments.length === 0 ? (
+          {archiveAppointments.length === 0 ? (
             <Card>
-              <CardContent className="py-12 text-center text-sm text-ink-secondary">
-                Kayıt bulunamadı.
+              <CardContent className="p-8 text-center text-sm text-ink-secondary">
+                Aramanızla eşleşen randevu kaydı bulunamadı.
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-3">
-              {listAppointments.map((item) => {
-                const isBusy = busyId === item.id;
-                const isPending = item.status === "pending";
-                const noteVal = noteDrafts[item.id] ?? item.admin_note ?? "";
-
-                return (
-                  <Card
-                    key={item.id}
-                    className={cn(
-                      "overflow-hidden border-l-4",
-                      isPending
-                        ? "border-l-accent bg-accent-soft/20"
-                        : "border-l-border-strong"
-                    )}
-                  >
-                    <CardContent className="p-4 sm:p-5 space-y-3">
-                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-base text-ink">
-                              {item.customer_name}
-                            </span>
-                            <AppointmentStatusBadge status={item.status} />
-                          </div>
-                          <p className="text-xs text-ink-secondary">
-                            {formatDateTr(item.appointment_date)} •{" "}
-                            {formatTimeShort(item.start_time)} –{" "}
-                            {formatTimeShort(item.end_time)} •{" "}
-                            {item.service?.name ?? "Hizmet"} •{" "}
-                            {item.customer_phone}
-                          </p>
-                          {item.customer_note && (
-                            <p className="text-xs text-ink-muted italic">
-                              Not: {item.customer_note}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isPending && (
-                            <Button
-                              size="sm"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleStatusChange(item.id, "confirmed")
-                              }
-                              className="bg-[#1f6f4a] hover:bg-[#18583a] text-white"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              Onayla
-                            </Button>
-                          )}
-                          {(isPending || item.status === "confirmed") && (
-                            <>
-                              <a
-                                href={buildWhatsAppUrl(item)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                <Button size="sm" variant="outline">
-                                  <MessageCircle className="h-3.5 w-3.5" />
-                                  WhatsApp
-                                </Button>
-                              </a>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  handleStatusChange(item.id, "completed")
-                                }
-                              >
-                                <CheckCheck className="h-3.5 w-3.5" />
-                                Tamamlandı
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  handleStatusChange(item.id, "no_show")
-                                }
-                              >
-                                <UserX className="h-3.5 w-3.5" />
-                                Gelmedi
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                disabled={isBusy}
-                                onClick={() => setCancelTarget(item)}
-                              >
-                                <X className="h-3.5 w-3.5" />
-                                İptal
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row gap-2 border-t border-border-subtle/70 pt-3">
-                        <Input
-                          value={noteVal}
-                          onChange={(e) =>
-                            setNoteDrafts((prev) => ({
-                              ...prev,
-                              [item.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="Yönetici notu..."
-                          className="h-9 text-xs"
-                        />
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={isBusy}
-                          onClick={() =>
-                            handleStatusChange(item.id, item.status, noteVal)
-                          }
-                          className="h-9 shrink-0"
-                        >
-                          Notu Kaydet
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+            <div className="space-y-2.5">
+              {archiveAppointments.map((appt) =>
+                renderAppointmentRow(appt, true)
+              )}
             </div>
           )}
         </div>
@@ -803,53 +696,82 @@ export function AppointmentsManager({
 
       {/* Manual Appointment Modal */}
       {addOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Manuel Randevu Ekle"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setAddOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-border-subtle bg-surface p-6 shadow-2xl space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 p-0 sm:p-4">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-border-subtle bg-surface p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-2xl font-bold text-ink">
+              <h2 className="font-display text-lg font-bold text-ink">
                 Manuel Randevu Ekle
               </h2>
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
-                aria-label="Kapat"
-                className="p-1.5 text-ink-muted hover:text-ink cursor-pointer"
+                className="p-1 text-ink-muted hover:text-ink cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleManualCreate} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-ink">
-                  Hizmet
-                </label>
-                <select
-                  required
-                  value={newServiceId}
-                  onChange={(e) => setNewServiceId(e.target.value)}
-                  className="h-11 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-ink"
-                >
-                  {services.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.duration_minutes} dk • {formatPrice(s.price)})
-                    </option>
-                  ))}
-                </select>
+            <form onSubmit={handleManualCreate} className="space-y-3.5">
+              {panelRole === "manager" && barbers.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-ink">
+                    Berber Seçimi
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {barbers.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setNewBarberId(b.id)}
+                        className={cn(
+                          "rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                          newBarberId === b.id
+                            ? "border-accent bg-accent text-white"
+                            : "border-border-subtle bg-muted/60 text-ink-secondary hover:text-ink"
+                        )}
+                      >
+                        {b.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-2 space-y-1">
+                  <label className="block text-xs font-medium text-ink">
+                    Hizmet
+                  </label>
+                  <select
+                    required
+                    value={newServiceId}
+                    onChange={(e) => setNewServiceId(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-border-strong bg-muted/70 px-3 text-sm text-ink"
+                  >
+                    {services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.duration_minutes} dk)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">
+                    Fiyat (₺)
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    placeholder="700"
+                    value={newPrice}
+                    onChange={(e) => setNewPrice(e.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-ink">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">
                     Tarih
                   </label>
                   <Input
@@ -859,9 +781,9 @@ export function AppointmentsManager({
                     onChange={(e) => setNewDate(e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-ink">
-                    Başlangıç Saati
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">
+                    Saat
                   </label>
                   <Input
                     type="time"
@@ -872,60 +794,54 @@ export function AppointmentsManager({
                 </div>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-ink">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">
                     Müşteri Ad Soyad
                   </label>
                   <Input
                     required
-                    placeholder="Örn. Ali Veli"
+                    placeholder="Örn. Ali Yılmaz"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-ink">
-                    Cep Telefonu
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">
+                    Telefon
                   </label>
                   <Input
                     type="tel"
                     required
-                    placeholder="0532 555 01 42"
+                    placeholder="0532..."
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-ink">
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-ink">
                   Not (Opsiyonel)
                 </label>
                 <Textarea
                   rows={2}
-                  placeholder="Telefonla alınan randevu notu..."
+                  placeholder="Kesim notu..."
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex justify-end gap-2 pt-2">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setAddOpen(false)}
-                  disabled={creating}
                 >
                   Vazgeç
                 </Button>
-                <Button
-                  type="submit"
-                  disabled={creating}
-                  className="bg-accent hover:bg-accent/90 text-white"
-                >
-                  <Check className="h-4 w-4" />
-                  {creating ? "Ekleniyor..." : "Onaylı Olarak Ekle"}
+                <Button type="submit" disabled={creating}>
+                  {creating ? "Ekleniyor..." : "Takvime Ekle"}
                 </Button>
               </div>
             </form>
@@ -933,15 +849,16 @@ export function AppointmentsManager({
         </div>
       )}
 
+      {/* Cancel Confirm */}
       <ConfirmDialog
         open={Boolean(cancelTarget)}
         title="Randevuyu İptal Et"
         description={
           cancelTarget
-            ? `${cancelTarget.customer_name} (${cancelTarget.appointment_date} ${formatTimeShort(cancelTarget.start_time)}) randevusunu iptal etmek istediğinize emin misiniz?`
+            ? `${cancelTarget.customer_name} (${formatDateTr(cancelTarget.appointment_date)} ${formatTimeShort(cancelTarget.start_time)}) randevusunu iptal etmek istediğinize emin misiniz?`
             : ""
         }
-        confirmLabel="Randevuyu İptal Et"
+        confirmLabel="İptal Et"
         loading={Boolean(busyId)}
         onCancel={() => setCancelTarget(null)}
         onConfirm={async () => {
@@ -951,6 +868,122 @@ export function AppointmentsManager({
           await handleStatusChange(targetId, "cancelled");
         }}
       />
+
+      {/* Complete & Payment Method Modal */}
+      {completeTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 p-0 sm:p-4">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-accent/25 bg-surface p-6 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-sm font-semibold text-ink">
+                  {formatTimeShort(completeTarget.start_time)}–
+                  {formatTimeShort(completeTarget.end_time)} •{" "}
+                  {completeTarget.service?.name ?? "Hizmet"}
+                </p>
+                <p className="text-xs text-ink-secondary mt-0.5">
+                  {completeTarget.customer_name}
+                  {completeTarget.barber_name
+                    ? ` • ${completeTarget.barber_name}`
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompleteTarget(null)}
+                className="p-1 text-ink-muted hover:text-ink cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                Alınan Ücret ₺
+              </label>
+              <Input
+                type="number"
+                min="0"
+                placeholder="Örn. 700"
+                value={completePrice}
+                onChange={(e) => setCompletePrice(e.target.value)}
+                className="h-12 text-base font-semibold bg-muted/70 border-accent/30"
+              />
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="text-xs text-ink-secondary">
+                İşlem bitti → ödeme türünü seçin:
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const t = completeTarget;
+                    setCompleteTarget(null);
+                    await handleStatusChange(t.id, "completed", {
+                      payment_method: "cash",
+                      final_price:
+                        Number(completePrice) || t.service?.price || 0,
+                    });
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3 px-3 text-sm font-bold text-[#140e08] shadow-md cursor-pointer"
+                >
+                  <Banknote className="h-4 w-4" />
+                  <span>Nakit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const t = completeTarget;
+                    setCompleteTarget(null);
+                    await handleStatusChange(t.id, "completed", {
+                      payment_method: "card",
+                      final_price:
+                        Number(completePrice) || t.service?.price || 0,
+                    });
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3 px-3 text-sm font-bold text-[#140e08] shadow-md cursor-pointer"
+                >
+                  <CreditCard className="h-4 w-4" />
+                  <span>Kredi Kartı</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const t = completeTarget;
+                    setCompleteTarget(null);
+                    await handleStatusChange(t.id, "completed", {
+                      payment_method: "transfer",
+                      final_price:
+                        Number(completePrice) || t.service?.price || 0,
+                    });
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3 px-3 text-sm font-bold text-[#140e08] shadow-md cursor-pointer"
+                >
+                  <ArrowRightLeft className="h-4 w-4" />
+                  <span>IBAN</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const t = completeTarget;
+                    setCompleteTarget(null);
+                    await handleStatusChange(t.id, "completed", {
+                      payment_method: "debt",
+                      final_price:
+                        Number(completePrice) || t.service?.price || 0,
+                    });
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-accent/35 bg-muted/70 py-3 px-3 text-sm font-bold text-ink cursor-pointer"
+                >
+                  <BookOpen className="h-4 w-4 text-accent" />
+                  <span>Borç Yaz</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

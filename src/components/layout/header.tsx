@@ -3,7 +3,16 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, Calendar, ArrowUpRight } from "lucide-react";
+import {
+  Menu,
+  X,
+  Calendar,
+  ArrowUpRight,
+  Home,
+  Scissors,
+  Image as ImageIcon,
+  MapPin,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   InstagramIcon,
@@ -21,10 +30,10 @@ interface HeaderProps {
 }
 
 const NAV_LINKS = [
-  { href: "/", label: "Ana Sayfa" },
-  { href: "/hizmetler", label: "Hizmetler" },
-  { href: "/galeri", label: "Galeri" },
-  { href: "/iletisim", label: "İletişim" },
+  { href: "/", label: "Ana Sayfa", icon: Home },
+  { href: "/hizmetler", label: "Hizmetler", icon: Scissors },
+  { href: "/galeri", label: "Galeri", icon: ImageIcon },
+  { href: "/iletisim", label: "İletişim", icon: MapPin },
 ];
 
 export function PublicHeader({
@@ -35,9 +44,11 @@ export function PublicHeader({
 }: HeaderProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const igHref = instagramUrl || "https://instagram.com/ardaressmi";
-  const tiktokHref = tiktokUrl || "https://www.tiktok.com/@ardaressmidesigner";
-  const waDigits = (whatsapp || "905397233407").replace(/\D/g, "");
+  const igHref =
+    instagramUrl || "https://www.instagram.com/mustafakemal_hairstudio/";
+  const tiktokHref =
+    tiktokUrl || "https://www.tiktok.com/@mustafakemal_hairstudio";
+  const waDigits = (whatsapp || "905377902422").replace(/\D/g, "");
   const waHref = `https://wa.me/${waDigits}`;
 
   useEffect(() => {
@@ -60,12 +71,13 @@ export function PublicHeader({
         aria-label={businessName}
         className="relative z-40 bg-transparent"
       >
-      <div className="mx-auto flex h-24 max-w-7xl items-center justify-between px-6 sm:px-10">
+      <div className="mx-auto flex h-24 max-w-7xl items-center justify-between gap-6 px-4 sm:px-8">
         <nav
           aria-label="Ana menü"
-          className="hidden md:flex flex-1 items-center justify-center gap-6 lg:gap-10"
+          className="hidden md:flex items-center gap-1.5 rounded-2xl border border-accent/25 bg-surface/55 p-1.5 backdrop-blur-md shadow-[0_8px_28px_rgba(0,0,0,0.28)]"
         >
           {NAV_LINKS.map((item) => {
+            const Icon = item.icon;
             const active =
               item.href === "/"
                 ? pathname === "/"
@@ -75,13 +87,19 @@ export function PublicHeader({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "text-[15px] lg:text-base font-semibold tracking-wide transition-colors py-1.5 whitespace-nowrap",
+                  "flex items-center gap-2 rounded-xl px-5 py-2.5 text-[15px] lg:text-base font-semibold tracking-wide transition-all whitespace-nowrap",
                   active
-                    ? "text-ink underline underline-offset-8 decoration-accent decoration-2"
-                    : "text-ink-secondary hover:text-ink"
+                    ? "bg-gradient-to-r from-brand to-[#962036] text-white border border-accent/40 shadow-[0_4px_14px_rgba(216,167,74,0.18)]"
+                    : "text-ink-secondary hover:bg-white/8 hover:text-ink border border-transparent"
                 )}
               >
-                {item.label}
+                <Icon
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    active ? "text-accent" : "text-ink-muted"
+                  )}
+                />
+                <span>{item.label}</span>
               </Link>
             );
           })}
@@ -93,7 +111,7 @@ export function PublicHeader({
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Instagram"
-            title="Instagram (@ardaressmi)"
+            title="Instagram"
             className="inline-flex h-12 w-12 items-center justify-center rounded-md border border-[#DD2A7B]/25 bg-surface text-ink hover:border-[#DD2A7B]/55 hover:bg-[#DD2A7B]/5 transition-colors"
           >
             <InstagramIcon className="h-6 w-6" />
@@ -103,7 +121,7 @@ export function PublicHeader({
             target="_blank"
             rel="noopener noreferrer"
             aria-label="TikTok"
-            title="TikTok (@ardaressmidesigner)"
+            title="TikTok"
             className="inline-flex h-12 w-12 items-center justify-center rounded-md border border-border-subtle bg-surface text-ink hover:border-[#FE2C55]/45 hover:bg-[#25F4EE]/5 transition-colors"
           >
             <TikTokIcon className="h-6 w-6" />
@@ -118,10 +136,10 @@ export function PublicHeader({
           >
             <WhatsAppIcon className="h-6 w-6" />
           </a>
-          <Link href="/randevu">
+          <Link href="/iletisim">
             <Button size="lg" className="h-12 px-7 text-base font-semibold">
-              <Calendar className="h-4 w-4" />
-              Randevu Al
+              <MapPin className="h-4 w-4" />
+              Bize Ulaşın
             </Button>
           </Link>
         </div>
@@ -165,10 +183,10 @@ export function PublicHeader({
             >
               <WhatsAppIcon className="h-5 w-5" />
             </a>
-            <Link href="/randevu">
+            <Link href="/iletisim">
               <Button size="md" className="font-semibold">
-                <Calendar className="h-4 w-4" />
-                Randevu Al
+                <MapPin className="h-4 w-4" />
+                İletişim
               </Button>
             </Link>
           </div>
@@ -192,9 +210,9 @@ export function PublicHeader({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/media/ardaresmipng.png"
+                src="/media/mustafakemallogo.png"
                 alt={businessName}
-                className="h-10 w-auto object-contain"
+                className="h-11 w-auto object-contain"
               />
             </Link>
             <button
@@ -236,13 +254,13 @@ export function PublicHeader({
 
           <div className="space-y-3 border-t border-border-subtle pt-5">
             <Link
-              href="/randevu"
+              href="/iletisim"
               onClick={() => setMobileOpen(false)}
               className="block"
             >
               <Button size="lg" className="w-full h-12 text-base font-semibold">
-                <Calendar className="h-4 w-4" />
-                Online Randevu Al
+                <MapPin className="h-4 w-4" />
+                Bize Ulaşın
               </Button>
             </Link>
             <div className="grid grid-cols-3 gap-2">

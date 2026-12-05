@@ -3,24 +3,94 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { User } from "@supabase/supabase-js";
+import type { PanelRole } from "@/types/database";
 
 export const DEV_ADMIN_COOKIE = "berber_dev_admin";
+
+export interface DevCookiePayload {
+  panelRole: PanelRole;
+  barberId: string | null;
+  displayName: string;
+}
 
 export interface AdminSession {
   user: Pick<User, "id" | "email">;
   role: "admin";
+  panelRole: PanelRole;
+  barberId: string | null;
+  displayName: string;
 }
 
 export async function getAdminSession(): Promise<AdminSession | null> {
+  const cookieStore = await cookies();
+  const rawCookie = cookieStore.get(DEV_ADMIN_COOKIE)?.value;
+
   if (!isSupabaseConfigured()) {
-    const cookieStore = await cookies();
-    if (cookieStore.get(DEV_ADMIN_COOKIE)?.value === "1") {
+    if (!rawCookie) return null;
+
+    if (rawCookie === "1") {
       return {
-        user: { id: "dev-admin", email: "admin@ardaresmi.com" },
+        user: {
+          id: "dev-manager",
+          email: process.env.ADMIN_EMAIL || "yonetici@berber.local",
+        },
         role: "admin",
+        panelRole: "manager",
+        barberId: null,
+        displayName: "Yönetici Berber",
       };
     }
+
+    try {
+      const parsed = JSON.parse(rawCookie) as DevCookiePayload;
+      if (parsed.panelRole === "manager" || parsed.panelRole === "barber") {
+        return {
+          user: {
+            id: parsed.barberId ? `barber-${parsed.barberId}` : "dev-manager",
+            email:
+              parsed.panelRole === "manager"
+                ? process.env.ADMIN_EMAIL || "yonetici@berber.local"
+                : `${parsed.barberId ?? "berber"}@berber.local`,
+          },
+          role: "admin",
+          panelRole: parsed.panelRole,
+          barberId: parsed.barberId ?? null,
+          displayName:
+            parsed.displayName ||
+            (parsed.panelRole === "manager" ? "Yönetici Berber" : "Berber"),
+        };
+      }
+    } catch {
+      return null;
+    }
+
     return null;
+  }
+
+  // Allow direct preview/dev cookie session for both manager and barber
+  if (rawCookie) {
+    try {
+      const parsed = JSON.parse(rawCookie) as DevCookiePayload;
+      if (parsed.panelRole === "manager" || parsed.panelRole === "barber") {
+        return {
+          user: {
+            id: parsed.barberId ? `barber-${parsed.barberId}` : "dev-manager",
+            email:
+              parsed.panelRole === "manager"
+                ? process.env.ADMIN_EMAIL || "yonetici@berber.local"
+                : `${parsed.barberId ?? "berber"}@berber.local`,
+          },
+          role: "admin",
+          panelRole: parsed.panelRole,
+          barberId: parsed.barberId ?? null,
+          displayName:
+            parsed.displayName ||
+            (parsed.panelRole === "manager" ? "Yönetici Berber" : "Berber"),
+        };
+      }
+    } catch {
+      // Ignore malformed cookie and fall through to Supabase auth
+    }
   }
 
   const supabase = await createClient();
@@ -43,7 +113,13 @@ export async function getAdminSession(): Promise<AdminSession | null> {
     return null;
   }
 
-  return { user, role: "admin" };
+  return {
+    user,
+    role: "admin",
+    panelRole: "manager",
+    barberId: null,
+    displayName: "Yönetici Berber",
+  };
 }
 
 export async function requireAdmin(): Promise<AdminSession> {
@@ -54,10 +130,26 @@ export async function requireAdmin(): Promise<AdminSession> {
   return session;
 }
 
+export async function requireManager(): Promise<AdminSession> {
+  const session = await requireAdmin();
+  if (session.panelRole !== "manager") {
+    redirect("/admin/randevular");
+  }
+  return session;
+}
+
 export async function assertAdminOrThrow(): Promise<AdminSession> {
   const session = await getAdminSession();
   if (!session) {
-    throw new Error("Bu işlem için yönetici yetkisi gereklidir.");
+    throw new Error("Bu işlem için panel oturumu gereklidir.");
+  }
+  return session;
+}
+
+export async function assertManagerOrThrow(): Promise<AdminSession> {
+  const session = await assertAdminOrThrow();
+  if (session.panelRole !== "manager") {
+    throw new Error("Bu işlem yalnızca Yönetici Berber yetkisiyle yapılabilir.");
   }
   return session;
 }

@@ -3,96 +3,64 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Mail,
-  Palette,
+  Wallet,
+  Users,
   CalendarDays,
   Scissors,
-  Image as ImageIcon,
   Settings,
-  ExternalLink,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import type { PanelRole } from "@/types/database";
 
-const ADMIN_MOBILE_TABS = [
-  { href: "/admin/mesajlar", label: "Mesajlar", icon: Mail },
-  { href: "/admin/site-icerikleri", label: "Özelleştir", icon: Palette },
+const MANAGER_DOCK_TABS = [
+  { href: "/admin/randevular", label: "Randevu", icon: CalendarDays },
+  { href: "/admin/kasa", label: "Kasa", icon: Wallet },
+  { href: "/admin/berberler", label: "Berberler", icon: Users },
   { href: "/admin/hizmetler", label: "Hizmetler", icon: Scissors },
-  {
-    href: "/admin/randevular",
-    label: "Randevular",
-    icon: CalendarDays,
-    primary: true,
-  },
-  { href: "/admin/galeri", label: "Galeri", icon: ImageIcon },
   { href: "/admin/ayarlar", label: "Ayarlar", icon: Settings },
-  { href: "/", label: "Siteyi Gör", icon: ExternalLink },
 ];
 
-export function AdminMobileBottomNav() {
+const BARBER_DOCK_TABS = [
+  { href: "/admin/randevular", label: "Ajanda", icon: CalendarDays },
+  { href: "/admin/kasa", label: "Gün Sonu", icon: Wallet },
+];
+
+export function AdminMobileBottomNav({
+  panelRole = "manager",
+}: {
+  panelRole?: PanelRole;
+}) {
   const pathname = usePathname();
+  const tabs = panelRole === "manager" ? MANAGER_DOCK_TABS : BARBER_DOCK_TABS;
 
   return (
     <nav
       aria-label="Admin mobil alt menü"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border-subtle bg-surface/95 backdrop-blur-md lg:hidden pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md rounded-2xl border border-border-strong bg-surface/95 p-1.5 backdrop-blur-xl shadow-[0_12px_32px_rgba(15,23,42,0.14)] lg:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-7 items-center px-1">
-        {ADMIN_MOBILE_TABS.map((tab) => {
+      <div
+        className={cn(
+          "grid items-center gap-1",
+          panelRole === "manager" ? "grid-cols-5" : "grid-cols-2"
+        )}
+      >
+        {tabs.map((tab) => {
           const Icon = tab.icon;
-          const active = tab.href !== "/" && pathname.startsWith(tab.href);
-
-          if (tab.primary) {
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className="flex flex-col items-center justify-center -mt-4 active:scale-95 transition-transform"
-              >
-                <span
-                  className={cn(
-                    "flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full shadow-md border-2 border-surface transition-colors",
-                    active
-                      ? "bg-accent text-white"
-                      : "bg-brand text-white hover:bg-brand-hover"
-                  )}
-                >
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span
-                  className={cn(
-                    "mt-0.5 text-[9.5px] sm:text-[10px] font-semibold whitespace-nowrap",
-                    active ? "text-accent" : "text-ink"
-                  )}
-                >
-                  {tab.label}
-                </span>
-              </Link>
-            );
-          }
+          const active = pathname.startsWith(tab.href);
 
           return (
             <Link
               key={tab.href}
               href={tab.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 py-1.5 active:scale-95 transition-all",
-                active ? "text-ink" : "text-ink-muted hover:text-ink-secondary"
+                "flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10px] font-semibold transition-all active:scale-95",
+                active
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-ink-secondary hover:bg-muted/70 hover:text-ink"
               )}
             >
-              <Icon
-                className={cn(
-                  "h-4 w-4 sm:h-5 sm:w-5 transition-colors",
-                  active && "text-accent stroke-[2.25]"
-                )}
-              />
-              <span
-                className={cn(
-                  "text-[9.5px] sm:text-[10px] leading-none whitespace-nowrap",
-                  active ? "font-semibold text-ink" : "font-medium"
-                )}
-              >
-                {tab.label}
-              </span>
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate max-w-full">{tab.label}</span>
             </Link>
           );
         })}

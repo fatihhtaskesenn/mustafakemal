@@ -1,3 +1,4 @@
+import { requireManager } from "@/lib/auth/admin";
 import {
   getBusinessSettings,
   getSpecialClosedDates,
@@ -5,6 +6,7 @@ import {
 import { SettingsManager } from "@/components/admin/settings-manager";
 
 export default async function AdminSettingsPage() {
+  await requireManager();
   const [{ settings }, closedDates] = await Promise.all([
     getBusinessSettings(),
     getSpecialClosedDates(),

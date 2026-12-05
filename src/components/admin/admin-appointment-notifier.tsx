@@ -125,8 +125,8 @@ async function sendSystemNotification(
         if (reg) {
           await reg.showNotification(title, {
             body,
-            icon: "/arda512x512.png",
-            badge: "/arda512x512.png",
+            icon: "/media/mustafakemallogo.png",
+            badge: "/media/mustafakemallogo.png",
             tag,
           });
           return;
@@ -140,7 +140,7 @@ async function sendSystemNotification(
   try {
     const notif = new Notification(title, {
       body,
-      icon: "/arda512x512.png",
+      icon: "/media/mustafakemallogo.png",
       tag,
     });
     if (clickUrl) {

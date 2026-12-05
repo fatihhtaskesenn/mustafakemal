@@ -65,7 +65,46 @@ export const serviceSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  password: z.string().min(1, "Lütfen şifrenizi girin."),
+  login_type: z.enum(["manager", "barber"]).default("manager"),
+  barber_id: z.string().optional().default(""),
+  password: z.string().optional().default(""),
+});
+
+export const barberSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Berber adı en az 2 karakter olmalıdır.")
+    .max(60, "Berber adı en fazla 60 karakter olabilir."),
+  title: z.string().trim().max(60).optional().default("Berber"),
+  pin: z
+    .string()
+    .trim()
+    .min(4, "Giriş şifresi/PIN en az 4 karakter olmalıdır.")
+    .max(32, "Giriş şifresi/PIN en fazla 32 karakter olabilir."),
+  commission_rate: z.coerce
+    .number()
+    .min(0, "Prim oranı %0 ile %100 arasında olmalıdır.")
+    .max(100, "Prim oranı %0 ile %100 arasında olmalıdır.")
+    .default(50),
+  is_active: z.boolean().default(true),
+});
+
+export const kasaEntrySchema = z.object({
+  type: z.enum(["income", "expense"]),
+  amount: z.coerce
+    .number()
+    .positive("Tutar 0'dan büyük olmalıdır."),
+  payment_method: z.enum(["cash", "card", "transfer", "debt"]).default("cash"),
+  description: z
+    .string()
+    .trim()
+    .min(2, "Açıklama en az 2 karakter olmalıdır.")
+    .max(200, "Açıklama en fazla 200 karakter olabilir."),
+  entry_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Geçerli bir tarih seçin."),
+  barber_id: z.string().optional().default(""),
 });
 
 export const specialClosedDateSchema = z.object({

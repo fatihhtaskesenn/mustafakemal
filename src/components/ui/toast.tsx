@@ -40,24 +40,24 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"
+        className="fixed top-4 inset-x-4 sm:left-auto sm:right-4 z-[60] flex flex-col gap-2 max-w-sm mx-auto sm:mx-0 w-auto sm:w-full pointer-events-none"
       >
         {items.map((item) => (
           <div
             key={item.id}
             role="status"
             className={cn(
-              "pointer-events-auto flex items-start gap-3 rounded-lg border p-4 shadow-md bg-surface text-ink transition-all",
-              item.type === "success" && "border-[#c4e6d2]",
-              item.type === "error" && "border-[#efc2c2]",
+              "pointer-events-auto flex items-start gap-3 rounded-2xl border p-4 shadow-xl bg-surface/95 backdrop-blur-md text-ink transition-all",
+              item.type === "success" && "border-emerald-500/40",
+              item.type === "error" && "border-red-500/40",
               item.type === "info" && "border-border-strong"
             )}
           >
             {item.type === "success" && (
-              <CheckCircle2 className="h-5 w-5 text-[#1f6f4a] shrink-0 mt-0.5" />
+              <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
             )}
             {item.type === "error" && (
-              <AlertCircle className="h-5 w-5 text-[#a62b2b] shrink-0 mt-0.5" />
+              <AlertCircle className="h-5 w-5 text-red-400 shrink-0 mt-0.5" />
             )}
             {item.type === "info" && (
               <Info className="h-5 w-5 text-accent shrink-0 mt-0.5" />

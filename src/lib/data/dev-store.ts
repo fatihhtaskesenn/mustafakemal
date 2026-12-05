@@ -6,9 +6,13 @@ import { minutesToTime, timeToMinutes } from "@/lib/utils/format";
 import type {
   Appointment,
   AppointmentStatus,
+  Barber,
   BookedSlot,
   GalleryCategory,
   GalleryImage,
+  KasaEntry,
+  KasaEntryType,
+  PaymentMethod,
 } from "@/types/database";
 
 const STORE_DIR = process.env.VERCEL
@@ -17,6 +21,8 @@ const STORE_DIR = process.env.VERCEL
 const STORE_FILE = path.join(STORE_DIR, "appointments.json");
 const REELS_FILE = path.join(STORE_DIR, "reels.json");
 const GALLERY_FILE = path.join(STORE_DIR, "gallery.json");
+const BARBERS_FILE = path.join(STORE_DIR, "barbers.json");
+const KASA_FILE = path.join(STORE_DIR, "kasa.json");
 
 function ensureStore(): Appointment[] {
   try {
@@ -78,6 +84,9 @@ export function getDevBookedSlots(dateStr: string): BookedSlot[] {
 
 export function createDevAppointment(params: {
   service_id: string;
+  barber_id?: string | null;
+  barber_name?: string | null;
+  final_price?: number | null;
   customer_name: string;
   customer_phone: string;
   appointment_date: string;
@@ -97,10 +106,12 @@ export function createDevAppointment(params: {
   const buffer = params.buffer_minutes ?? 0;
 
   const existing = ensureStore();
+  const targetBarberId = params.barber_id ?? null;
   const hasConflict = existing.some((a) => {
     if (
       a.appointment_date !== params.appointment_date ||
-      (a.status !== "pending" && a.status !== "confirmed")
+      (a.status !== "pending" && a.status !== "confirmed") ||
+      (a.barber_id ?? null) !== targetBarberId
     ) {
       return false;
     }
@@ -111,7 +122,7 @@ export function createDevAppointment(params: {
 
   if (hasConflict) {
     return {
-      error: "Seçilen saat dilimi dolu. Lütfen başka bir saat seçin.",
+      error: "Bu berber için seçilen saat dilimi dolu. Lütfen başka bir saat seçin.",
     };
   }
 
@@ -119,6 +130,13 @@ export function createDevAppointment(params: {
   const created: Appointment = {
     id: crypto.randomUUID(),
     service_id: params.service_id,
+    barber_id: params.barber_id ?? null,
+    barber_name: params.barber_name ?? null,
+    payment_method: null,
+    final_price:
+      params.final_price !== undefined && params.final_price !== null
+        ? Number(params.final_price)
+        : null,
     customer_name: params.customer_name.trim(),
     customer_phone: params.customer_phone.trim(),
     appointment_date: params.appointment_date,
@@ -145,6 +163,10 @@ export function updateDevAppointmentStatus(params: {
   id: string;
   status: AppointmentStatus;
   admin_note?: string;
+  barber_id?: string | null;
+  barber_name?: string | null;
+  payment_method?: PaymentMethod | null;
+  final_price?: number | null;
 }): boolean {
   const items = ensureStore();
   const idx = items.findIndex((a) => a.id === params.id);
@@ -155,6 +177,16 @@ export function updateDevAppointmentStatus(params: {
     status: params.status,
     ...(typeof params.admin_note === "string"
       ? { admin_note: params.admin_note.trim() }
+      : {}),
+    ...(params.barber_id !== undefined ? { barber_id: params.barber_id } : {}),
+    ...(params.barber_name !== undefined
+      ? { barber_name: params.barber_name }
+      : {}),
+    ...(params.payment_method !== undefined
+      ? { payment_method: params.payment_method }
+      : {}),
+    ...(params.final_price !== undefined
+      ? { final_price: params.final_price }
       : {}),
     updated_at: new Date().toISOString(),
   };
@@ -286,5 +318,210 @@ export function deleteDevGalleryImage(id: string): boolean {
   }
 
   writeGalleryStore(items.filter((img) => img.id !== id));
+  return true;
+}
+
+// --- Barbers (Düz Berberler) ---
+
+function ensureBarbersStore(): Barber[] {
+  try {
+    if (!fs.existsSync(STORE_DIR)) {
+      fs.mkdirSync(STORE_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(BARBERS_FILE)) {
+      const now = new Date().toISOString();
+      const seeded: Barber[] = [
+        {
+          id: "barber-mustafa-kemal",
+          name: "Mustafa Kemal",
+          title: "BERBER",
+          pin: "1234",
+          commission_rate: 100,
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        },
+        {
+          id: "barber-umut-kala",
+          name: "Umut Kala",
+          title: "BERBER",
+          pin: "1234",
+          commission_rate: 50,
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        },
+        {
+          id: "barber-omer-tekin",
+          name: "Ömer Tekin",
+          title: "BERBER",
+          pin: "1234",
+          commission_rate: 50,
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        },
+        {
+          id: "barber-emre-kaya",
+          name: "Emre Kaya",
+          title: "BERBER",
+          pin: "1234",
+          commission_rate: 50,
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        },
+      ];
+      fs.writeFileSync(BARBERS_FILE, JSON.stringify(seeded, null, 2), "utf8");
+      return seeded;
+    }
+    const raw = fs.readFileSync(BARBERS_FILE, "utf8");
+    const parsed = JSON.parse(raw) as Barber[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeBarbersStore(items: Barber[]): void {
+  if (!fs.existsSync(STORE_DIR)) {
+    fs.mkdirSync(STORE_DIR, { recursive: true });
+  }
+  fs.writeFileSync(BARBERS_FILE, JSON.stringify(items, null, 2), "utf8");
+}
+
+export function getDevBarbers(): Barber[] {
+  return ensureBarbersStore().sort((a, b) =>
+    a.name.localeCompare(b.name, "tr")
+  );
+}
+
+export function getDevActiveBarbers(): Barber[] {
+  return getDevBarbers().filter((b) => b.is_active);
+}
+
+export function getDevBarberById(id: string): Barber | null {
+  return ensureBarbersStore().find((b) => b.id === id) ?? null;
+}
+
+export function upsertDevBarber(params: {
+  id?: string;
+  name: string;
+  title: string;
+  pin: string;
+  commission_rate: number;
+  is_active: boolean;
+}): Barber {
+  const items = ensureBarbersStore();
+  const now = new Date().toISOString();
+
+  if (params.id) {
+    const idx = items.findIndex((b) => b.id === params.id);
+    if (idx !== -1) {
+      items[idx] = {
+        ...items[idx],
+        name: params.name.trim(),
+        title: params.title.trim() || "Berber",
+        pin: params.pin.trim(),
+        commission_rate: params.commission_rate,
+        is_active: params.is_active,
+        updated_at: now,
+      };
+      writeBarbersStore(items);
+      return items[idx];
+    }
+  }
+
+  const created: Barber = {
+    id: crypto.randomUUID(),
+    name: params.name.trim(),
+    title: params.title.trim() || "Berber",
+    pin: params.pin.trim(),
+    commission_rate: params.commission_rate,
+    is_active: params.is_active,
+    created_at: now,
+    updated_at: now,
+  };
+
+  writeBarbersStore([...items, created]);
+  return created;
+}
+
+export function deleteDevBarber(id: string): boolean {
+  const items = ensureBarbersStore();
+  const next = items.filter((b) => b.id !== id);
+  if (next.length === items.length) return false;
+  writeBarbersStore(next);
+  return true;
+}
+
+// --- Kasa (Cash Register Entries) ---
+
+function ensureKasaStore(): KasaEntry[] {
+  try {
+    if (!fs.existsSync(STORE_DIR)) {
+      fs.mkdirSync(STORE_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(KASA_FILE)) {
+      fs.writeFileSync(KASA_FILE, "[]", "utf8");
+      return [];
+    }
+    const raw = fs.readFileSync(KASA_FILE, "utf8");
+    const parsed = JSON.parse(raw) as KasaEntry[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeKasaStore(items: KasaEntry[]): void {
+  if (!fs.existsSync(STORE_DIR)) {
+    fs.mkdirSync(STORE_DIR, { recursive: true });
+  }
+  fs.writeFileSync(KASA_FILE, JSON.stringify(items, null, 2), "utf8");
+}
+
+export function getDevKasaEntries(): KasaEntry[] {
+  return ensureKasaStore().sort((a, b) => {
+    const dateCmp = b.entry_date.localeCompare(a.entry_date);
+    if (dateCmp !== 0) return dateCmp;
+    return b.created_at.localeCompare(a.created_at);
+  });
+}
+
+export function createDevKasaEntry(params: {
+  type: KasaEntryType;
+  amount: number;
+  payment_method: PaymentMethod;
+  description: string;
+  entry_date: string;
+  barber_id?: string | null;
+  barber_name?: string | null;
+  appointment_id?: string | null;
+  created_by: string;
+}): KasaEntry {
+  const items = ensureKasaStore();
+  const created: KasaEntry = {
+    id: crypto.randomUUID(),
+    type: params.type,
+    amount: Number(params.amount),
+    payment_method: params.payment_method,
+    description: params.description.trim(),
+    entry_date: params.entry_date,
+    barber_id: params.barber_id ?? null,
+    barber_name: params.barber_name ?? null,
+    appointment_id: params.appointment_id ?? null,
+    created_by: params.created_by,
+    created_at: new Date().toISOString(),
+  };
+  writeKasaStore([created, ...items]);
+  return created;
+}
+
+export function deleteDevKasaEntry(id: string): boolean {
+  const items = ensureKasaStore();
+  const next = items.filter((e) => e.id !== id);
+  if (next.length === items.length) return false;
+  writeKasaStore(next);
   return true;
 }
