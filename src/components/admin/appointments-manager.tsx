@@ -6,7 +6,6 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  Plus,
   CheckCheck,
   X,
   Phone,
@@ -28,7 +27,6 @@ import type {
   WorkingHours,
 } from "@/types/database";
 import {
-  createAdminAppointmentAction,
   updateAppointmentStatusAction,
 } from "@/app/actions/admin";
 import {
@@ -43,7 +41,6 @@ import {
 import { AppointmentStatusBadge } from "./status-badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
@@ -67,9 +64,9 @@ const PAYMENT_STYLES: Record<PaymentMethod, string> = {
 
 export function AppointmentsManager({
   initialAppointments,
-  services,
+  services: _services,
   barbers = [],
-  panelRole = "manager",
+  panelRole: _panelRole = "manager",
   todayStr,
   workingHours,
   slotIntervalMinutes,
@@ -98,33 +95,6 @@ export function AppointmentsManager({
     null
   );
   const [completePrice, setCompletePrice] = useState<string>("");
-
-  // Manual Appointment Modal
-  const [addOpen, setAddOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [newServiceId, setNewServiceId] = useState(services[0]?.id ?? "");
-  const [newBarberId, setNewBarberId] = useState(barbers[0]?.id ?? "");
-  const [newPrice, setNewPrice] = useState("");
-  const [newDate, setNewDate] = useState(todayStr);
-  const [newTime, setNewTime] = useState("10:00");
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newNote, setNewNote] = useState("");
-
-  const openManualAdd = (date: string, time?: string) => {
-    setNewDate(date);
-    if (time) setNewTime(time);
-    setNewPrice("");
-    setNewName("");
-    setNewPhone("");
-    setNewNote("");
-    if (!newBarberId && barbers.length > 0) {
-      setNewBarberId(
-        selectedBarberId !== "all" ? selectedBarberId : barbers[0].id
-      );
-    }
-    setAddOpen(true);
-  };
 
   const openCompleteModal = (appt: Appointment) => {
     setCompleteTarget(appt);
@@ -191,12 +161,21 @@ export function AppointmentsManager({
       ? timeToMinutes(schedule.close)
       : 20 * 60;
     const step = Math.max(15, slotIntervalMinutes || 30);
-    const list: string[] = [];
+    const slotSet = new Set<string>();
     for (let m = openMin; m < closeMin; m += step) {
-      list.push(minutesToTime(m));
+      slotSet.add(minutesToTime(m));
     }
-    return list;
-  }, [selectedDate, workingHours, slotIntervalMinutes]);
+    for (const appt of dayAppointments) {
+      slotSet.add(formatTimeShort(appt.start_time));
+      const endMin = timeToMinutes(appt.end_time);
+      if (endMin > openMin && endMin < closeMin) {
+        slotSet.add(formatTimeShort(appt.end_time));
+      }
+    }
+    return Array.from(slotSet).sort(
+      (a, b) => timeToMinutes(a) - timeToMinutes(b)
+    );
+  }, [selectedDate, workingHours, slotIntervalMinutes, dayAppointments]);
 
   const handleStatusChange = async (
     id: string,
@@ -220,37 +199,6 @@ export function AppointmentsManager({
     }
 
     toast({ title: "Güncellendi", description: res.message, type: "success" });
-    router.refresh();
-  };
-
-  const handleManualCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCreating(true);
-    const selectedBarber = barbers.find((b) => b.id === newBarberId);
-    const res = await createAdminAppointmentAction({
-      service_id: newServiceId,
-      barber_id: newBarberId || null,
-      barber_name: selectedBarber?.name ?? null,
-      final_price:
-        newPrice.trim() !== "" && !Number.isNaN(Number(newPrice))
-          ? Number(newPrice)
-          : null,
-      appointment_date: newDate,
-      start_time: newTime,
-      customer_name: newName,
-      customer_phone: newPhone,
-      customer_note: newNote,
-    });
-    setCreating(false);
-
-    if (!res.success) {
-      toast({ title: "Eklenemedi", description: res.message, type: "error" });
-      return;
-    }
-
-    toast({ title: "Eklendi", description: res.message, type: "success" });
-    setAddOpen(false);
-    setSelectedDate(newDate);
     router.refresh();
   };
 
@@ -451,15 +399,6 @@ export function AppointmentsManager({
             kayıtlar.
           </p>
         </div>
-
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => openManualAdd(selectedDate)}
-        >
-          <Plus className="h-4 w-4" />
-          Manuel Randevu Ekle
-        </Button>
       </div>
 
       {/* View Mode & Barber Filter */}
@@ -597,15 +536,6 @@ export function AppointmentsManager({
                     {formatDateTr(selectedDate)} tarihinde kayıtlı randevu
                     bulunmuyor.
                   </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openManualAdd(selectedDate)}
-                  >
-                    <Plus className="h-4 w-4" />
-                    Bu Güne Randevu Ekle
-                  </Button>
                 </CardContent>
               </Card>
             ) : (
@@ -631,28 +561,12 @@ export function AppointmentsManager({
                       <span className="text-xs font-bold text-ink tabular-nums">
                         {slot}
                       </span>
-                      {slotAppts.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => openManualAdd(selectedDate, slot)}
-                          className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:underline cursor-pointer"
-                        >
-                          <Plus className="h-3 w-3" /> Ekle
-                        </button>
-                      )}
                     </div>
                     <div className="flex-1">
                       {slotAppts.length === 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => openManualAdd(selectedDate, slot)}
-                          className="flex w-full items-center justify-between rounded-xl border border-dashed border-border-subtle px-3 py-2 text-xs text-ink-muted hover:border-accent/40 hover:text-ink transition-colors cursor-pointer"
-                        >
+                        <div className="flex w-full items-center justify-between rounded-xl border border-dashed border-border-subtle px-3 py-2 text-xs text-ink-muted">
                           <span>Boş saat</span>
-                          <span className="inline-flex items-center gap-1 text-accent font-medium">
-                            <Plus className="h-3.5 w-3.5" /> Ekle
-                          </span>
-                        </button>
+                        </div>
                       ) : (
                         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                           {slotAppts.map((appt) => renderCompactSlotCard(appt))}
@@ -691,161 +605,6 @@ export function AppointmentsManager({
               )}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Manual Appointment Modal */}
-      {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 p-0 sm:p-4">
-          <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-border-subtle bg-surface p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-ink">
-                Manuel Randevu Ekle
-              </h2>
-              <button
-                type="button"
-                onClick={() => setAddOpen(false)}
-                className="p-1 text-ink-muted hover:text-ink cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleManualCreate} className="space-y-3.5">
-              {panelRole === "manager" && barbers.length > 0 && (
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-ink">
-                    Berber Seçimi
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {barbers.map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setNewBarberId(b.id)}
-                        className={cn(
-                          "rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                          newBarberId === b.id
-                            ? "border-accent bg-accent text-white"
-                            : "border-border-subtle bg-muted/60 text-ink-secondary hover:text-ink"
-                        )}
-                      >
-                        {b.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="col-span-2 space-y-1">
-                  <label className="block text-xs font-medium text-ink">
-                    Hizmet
-                  </label>
-                  <select
-                    required
-                    value={newServiceId}
-                    onChange={(e) => setNewServiceId(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-border-strong bg-muted/70 px-3 text-sm text-ink"
-                  >
-                    {services.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.duration_minutes} dk)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">
-                    Fiyat (₺)
-                  </label>
-                  <Input
-                    type="number"
-                    min="0"
-                    placeholder="700"
-                    value={newPrice}
-                    onChange={(e) => setNewPrice(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">
-                    Tarih
-                  </label>
-                  <Input
-                    type="date"
-                    required
-                    value={newDate}
-                    onChange={(e) => setNewDate(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">
-                    Saat
-                  </label>
-                  <Input
-                    type="time"
-                    required
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">
-                    Müşteri Ad Soyad
-                  </label>
-                  <Input
-                    required
-                    placeholder="Örn. Ali Yılmaz"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">
-                    Telefon
-                  </label>
-                  <Input
-                    type="tel"
-                    required
-                    placeholder="0532..."
-                    value={newPhone}
-                    onChange={(e) => setNewPhone(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-medium text-ink">
-                  Not (Opsiyonel)
-                </label>
-                <Textarea
-                  rows={2}
-                  placeholder="Kesim notu..."
-                  value={newNote}
-                  onChange={(e) => setNewNote(e.target.value)}
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setAddOpen(false)}
-                >
-                  Vazgeç
-                </Button>
-                <Button type="submit" disabled={creating}>
-                  {creating ? "Ekleniyor..." : "Takvime Ekle"}
-                </Button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
 

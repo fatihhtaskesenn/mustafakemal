@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, UserCheck, UserX, KeyRound, Percent } from "lucide-react";
+import { Plus, Pencil, Trash2, UserCheck, UserX, KeyRound } from "lucide-react";
 import type { Barber } from "@/types/database";
 import { deleteBarberAction, upsertBarberAction } from "@/app/actions/admin";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,7 +17,6 @@ interface BarberFormState {
   name: string;
   title: string;
   pin: string;
-  commission_rate: string;
   is_active: boolean;
 }
 
@@ -25,7 +24,6 @@ const EMPTY_FORM: BarberFormState = {
   name: "",
   title: "Berber",
   pin: "1234",
-  commission_rate: "50",
   is_active: true,
 };
 
@@ -52,7 +50,6 @@ export function BarbersManager({
       name: barber.name,
       title: barber.title,
       pin: barber.pin,
-      commission_rate: String(barber.commission_rate),
       is_active: barber.is_active,
     });
     setShowForm(true);
@@ -66,7 +63,6 @@ export function BarbersManager({
       name: form.name,
       title: form.title,
       pin: form.pin,
-      commission_rate: Number(form.commission_rate) || 0,
       is_active: form.is_active,
     });
     setSaving(false);
@@ -88,7 +84,6 @@ export function BarbersManager({
       name: barber.name,
       title: barber.title,
       pin: barber.pin,
-      commission_rate: barber.commission_rate,
       is_active: !barber.is_active,
     });
     if (!res.success) {
@@ -125,8 +120,8 @@ export function BarbersManager({
             Berberler
           </h1>
           <p className="text-sm text-ink-secondary">
-            Yönetici berber olarak ekibinizdeki düz berberleri ekleyin, PIN
-            şifrelerini ve prim oranlarını yönetin.
+            Ekibinizdeki berberleri ekleyin, düzenleyin ve giriş bilgilerini
+            yönetin.
           </p>
         </div>
         <Button type="button" onClick={openNewForm}>
@@ -175,7 +170,7 @@ export function BarbersManager({
                     placeholder="Örn. Berber, Saç & Sakal Uzmanı"
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 sm:col-span-2">
                   <label className="block text-sm font-medium text-ink">
                     Giriş PIN / Şifre (Opsiyonel)
                   </label>
@@ -183,21 +178,6 @@ export function BarbersManager({
                     value={form.pin}
                     onChange={(e) => setForm({ ...form, pin: e.target.value })}
                     placeholder="Örn. 1234"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-ink">
-                    Prim / Komisyon Oranı (%)
-                  </label>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={100}
-                    required
-                    value={form.commission_rate}
-                    onChange={(e) =>
-                      setForm({ ...form, commission_rate: e.target.value })
-                    }
                   />
                 </div>
               </div>
@@ -260,15 +240,9 @@ export function BarbersManager({
                   </Badge>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/60 p-3 text-xs">
-                  <div className="flex items-center gap-1.5 text-ink-secondary">
-                    <KeyRound className="h-3.5 w-3.5 text-accent" />
-                    <span>PIN: {barber.pin}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-ink-secondary">
-                    <Percent className="h-3.5 w-3.5 text-accent" />
-                    <span>Prim: %{barber.commission_rate}</span>
-                  </div>
+                <div className="flex items-center gap-1.5 rounded-lg bg-muted/60 p-3 text-xs text-ink-secondary">
+                  <KeyRound className="h-3.5 w-3.5 text-accent" />
+                  <span>PIN: {barber.pin}</span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">

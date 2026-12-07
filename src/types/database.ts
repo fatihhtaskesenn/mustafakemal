@@ -61,7 +61,6 @@ export interface Barber {
   name: string;
   title: string;
   pin: string;
-  commission_rate: number; // 0 - 100 (%)
   is_active: boolean;
   created_at: string;
   updated_at: string;

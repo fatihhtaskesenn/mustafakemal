@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/admin";
 import { getDevAppointments } from "@/lib/data/dev-store";
 import { getBusinessSettings } from "@/lib/data/public";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getTodayInTimezone, timeToMinutes } from "@/lib/utils/format";
 
@@ -75,7 +75,7 @@ export async function GET() {
     );
   }
 
-  const supabase = await createClient();
+  const supabase = await createAdminClient();
   if (!supabase) {
     return NextResponse.json(
       { total: 0, pendingCount: 0, latest: null, upcomingReminders: [] },

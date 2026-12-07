@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/auth/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import {
   getDevAppointments,
   getDevBarbers,
@@ -12,7 +12,7 @@ import type { Appointment, Barber, KasaEntry } from "@/types/database";
 
 export default async function AdminKasaPage() {
   const session = await requireAdmin();
-  const supabase = await createClient();
+  const supabase = await createAdminClient();
   const { settings } = await getBusinessSettings();
   const { dateStr: todayStr } = getTodayInTimezone(settings.timezone);
 
@@ -36,10 +36,17 @@ export default async function AdminKasaPage() {
     barbers = (barbersRes.data ?? []) as Barber[];
     const barberMap = new Map(barbers.map((b) => [b.id, b.name]));
 
-    appointments = ((apptsRes.data ?? []) as Appointment[]).map((a) => ({
-      ...a,
-      barber_name: a.barber_id ? barberMap.get(a.barber_id) ?? null : null,
-    }));
+    appointments = ((apptsRes.data ?? []) as Appointment[]).map((a) => {
+      const mappedName = a.barber_id ? barberMap.get(a.barber_id) ?? null : null;
+      const noteMatch =
+        !mappedName && a.admin_note
+          ? a.admin_note.match(/^(.+?)\s+tarafından\s+(?:eklendi|tamamlandı)/i)
+          : null;
+      return {
+        ...a,
+        barber_name: mappedName ?? (noteMatch ? noteMatch[1].trim() : null),
+      };
+    });
     kasaEntries = ((kasaRes.data ?? []) as KasaEntry[]).map((k) => ({
       ...k,
       barber_name: k.barber_id ? barberMap.get(k.barber_id) ?? null : null,

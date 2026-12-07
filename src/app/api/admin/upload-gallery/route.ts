@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -10,10 +10,10 @@ const ALLOWED_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "avif"]);
 
 export async function POST(req: Request) {
   const session = await getAdminSession();
-  if (!session) {
+  if (!session || (!session.canSwitchMode && session.panelRole !== "manager")) {
     return NextResponse.json(
       { error: "Bu işlem için yönetici yetkisi gereklidir." },
-      { status: 401 }
+      { status: session ? 403 : 401 }
     );
   }
 
@@ -34,20 +34,22 @@ export async function POST(req: Request) {
     );
   }
 
-  const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-  if (!ALLOWED_EXTENSIONS.has(ext) && !file.type.startsWith("image/")) {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const isSvg =
+    ext === "svg" || file.type.toLowerCase().includes("svg");
+  if (isSvg || !ALLOWED_EXTENSIONS.has(ext) || !file.type.startsWith("image/")) {
     return NextResponse.json(
       { error: "Sadece JPG, PNG, WebP veya AVIF görseller yüklenebilir." },
       { status: 400 }
     );
   }
 
-  const safeExt = ALLOWED_EXTENSIONS.has(ext) ? ext : "jpg";
+  const safeExt = ext;
   const fileName = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
   const buffer = Buffer.from(await file.arrayBuffer());
 
   if (isSupabaseConfigured()) {
-    const supabase = await createClient();
+    const supabase = await createAdminClient();
     if (!supabase) {
       return NextResponse.json(
         { error: "Veritabanı bağlantısı kurulamadı." },

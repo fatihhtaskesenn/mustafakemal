@@ -31,6 +31,18 @@ export const appointmentSchema = z.object({
 
 export type AppointmentFormValues = z.input<typeof appointmentSchema>;
 
+export const adminAppointmentSchema = appointmentSchema.extend({
+  customer_phone: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .refine((val) => !val || isValidTurkishPhone(val), {
+      message: "Geçerli bir cep telefonu numarası girin (ör. 0532 555 01 42).",
+    })
+    .transform((val) => (val ? normalizeTurkishPhone(val) : "")),
+});
+
 export const contactMessageSchema = z.object({
   name: z
     .string()
@@ -84,11 +96,6 @@ export const barberSchema = z.object({
     .optional()
     .default("1234")
     .transform((v) => (v && v.length >= 1 ? v : "1234")),
-  commission_rate: z.coerce
-    .number()
-    .min(0, "Prim oranı %0 ile %100 arasında olmalıdır.")
-    .max(100, "Prim oranı %0 ile %100 arasında olmalıdır.")
-    .default(50),
   is_active: z.boolean().default(true),
 });
 

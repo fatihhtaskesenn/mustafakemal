@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Clock, Calendar } from "lucide-react";
+import { Clock } from "lucide-react";
 import { getActiveServices } from "@/lib/data/public";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

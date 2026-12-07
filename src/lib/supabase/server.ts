@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { getSupabaseConfig, isSupabaseConfigured } from "./config";
 
@@ -27,4 +28,30 @@ export async function createClient() {
       },
     }
   );
+}
+
+/**
+ * Server-only Supabase client using SUPABASE_SERVICE_ROLE_KEY so admin
+ * server actions, pages, and API routes (authenticated via custom PIN/session
+ * cookies) bypass RLS safely on the server. Falls back to anon client if
+ * SUPABASE_SERVICE_ROLE_KEY is not configured.
+ */
+export async function createAdminClient() {
+  if (!isSupabaseConfigured()) {
+    return null;
+  }
+
+  const { url } = getSupabaseConfig();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
+  if (!serviceRoleKey) {
+    return createClient();
+  }
+
+  return createSupabaseClient(url, serviceRoleKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
 }

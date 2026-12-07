@@ -1,11 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils/cn";
 
 export type AdminTheme = "dark" | "light";
 
 const STORAGE_KEY = "mk_admin_theme";
+const THEME_EVENT = "mk-admin-theme-change";
 
 interface AdminThemeContextValue {
   theme: AdminTheme;
@@ -21,35 +22,48 @@ export function useAdminTheme() {
   return useContext(AdminThemeContext);
 }
 
+function subscribeTheme(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(THEME_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(THEME_EVENT, callback);
+  };
+}
+
+function getThemeSnapshot(): AdminTheme {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    return saved === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+function getServerSnapshot(): AdminTheme {
+  return "dark";
+}
+
 export function AdminThemeProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [theme, setTheme] = useState<AdminTheme>("dark");
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    getThemeSnapshot,
+    getServerSnapshot
+  );
 
-  useEffect(() => {
+  const toggleTheme = useCallback(() => {
+    const next: AdminTheme = getThemeSnapshot() === "dark" ? "light" : "dark";
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved === "light" || saved === "dark") {
-        setTheme(saved);
-      }
+      window.localStorage.setItem(STORAGE_KEY, next);
+      window.dispatchEvent(new Event(THEME_EVENT));
     } catch {
       // Ignore storage errors
     }
   }, []);
-
-  const toggleTheme = () => {
-    setTheme((prev) => {
-      const next: AdminTheme = prev === "dark" ? "light" : "dark";
-      try {
-        window.localStorage.setItem(STORAGE_KEY, next);
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  };
 
   return (
     <AdminThemeContext.Provider value={{ theme, toggleTheme }}>

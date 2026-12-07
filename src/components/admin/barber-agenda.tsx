@@ -5,10 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
-  CheckCheck,
   X,
   Plus,
-  Clock,
   Phone,
   Check,
   Banknote,
@@ -66,7 +64,6 @@ export function BarberAgenda({
 
   // Selected appointment quick sheet
   const [activeAppt, setActiveAppt] = useState<Appointment | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [finalPrice, setFinalPrice] = useState("");
 
   // Manual Appointment Modal
@@ -74,6 +71,9 @@ export function BarberAgenda({
   const [creating, setCreating] = useState(false);
   const [newServiceId, setNewServiceId] = useState(services[0]?.id ?? "");
   const [newPrice, setNewPrice] = useState("");
+  const [newDuration, setNewDuration] = useState(
+    String(services[0]?.duration_minutes || 30)
+  );
   const [newTime, setNewTime] = useState("10:00");
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
@@ -83,21 +83,6 @@ export function BarberAgenda({
     const dayKey = getDayKeyFromDateString(selectedDate);
     return workingHours[dayKey];
   }, [selectedDate, workingHours]);
-
-  const timeSlots = useMemo(() => {
-    const openMin = daySchedule?.is_open
-      ? timeToMinutes(daySchedule.open)
-      : 9 * 60;
-    const closeMin = daySchedule?.is_open
-      ? timeToMinutes(daySchedule.close)
-      : 20 * 60;
-    const step = Math.max(15, slotIntervalMinutes || 30);
-    const list: string[] = [];
-    for (let m = openMin; m < closeMin; m += step) {
-      list.push(minutesToTime(m));
-    }
-    return list;
-  }, [daySchedule, slotIntervalMinutes]);
 
   const dayAppointments = useMemo(() => {
     return initialAppointments
@@ -110,9 +95,35 @@ export function BarberAgenda({
       .sort((a, b) => a.start_time.localeCompare(b.start_time));
   }, [initialAppointments, selectedDate]);
 
+  const timeSlots = useMemo(() => {
+    const openMin = daySchedule?.is_open
+      ? timeToMinutes(daySchedule.open)
+      : 9 * 60;
+    const closeMin = daySchedule?.is_open
+      ? timeToMinutes(daySchedule.close)
+      : 20 * 60;
+    const step = Math.max(15, slotIntervalMinutes || 30);
+    const slotSet = new Set<string>();
+    for (let m = openMin; m < closeMin; m += step) {
+      slotSet.add(minutesToTime(m));
+    }
+    for (const appt of dayAppointments) {
+      slotSet.add(formatTimeShort(appt.start_time));
+      const endMin = timeToMinutes(appt.end_time);
+      if (endMin > openMin && endMin < closeMin) {
+        slotSet.add(formatTimeShort(appt.end_time));
+      }
+    }
+    return Array.from(slotSet).sort(
+      (a, b) => timeToMinutes(a) - timeToMinutes(b)
+    );
+  }, [daySchedule, slotIntervalMinutes, dayAppointments]);
+
   const openSlotModal = (time: string) => {
+    const activeSvc = services.find((s) => s.id === newServiceId) ?? services[0];
     setNewTime(time);
     setNewPrice("");
+    setNewDuration(String(activeSvc?.duration_minutes || 30));
     setNewName("");
     setNewPhone("");
     setNewNote("");
@@ -121,7 +132,6 @@ export function BarberAgenda({
 
   const openApptSheet = (appt: Appointment) => {
     setActiveAppt(appt);
-    setPaymentMethod(appt.payment_method ?? "cash");
     setFinalPrice(
       appt.final_price !== undefined && appt.final_price !== null
         ? String(appt.final_price)
@@ -131,6 +141,20 @@ export function BarberAgenda({
 
   const handleManualCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedDuration = Number(newDuration);
+    if (
+      !Number.isInteger(parsedDuration) ||
+      parsedDuration < 15 ||
+      parsedDuration > 480 ||
+      parsedDuration % 15 !== 0
+    ) {
+      toast({
+        title: "Geçersiz Süre",
+        description: "İşlem süresi 15 ve 15'in katları olmalıdır (15, 30, 45, 60...).",
+        type: "error",
+      });
+      return;
+    }
     setCreating(true);
     const parsedPrice =
       newPrice.trim() !== "" && !Number.isNaN(Number(newPrice))
@@ -139,6 +163,7 @@ export function BarberAgenda({
     const res = await createAdminAppointmentAction({
       service_id: newServiceId,
       final_price: parsedPrice,
+      duration_minutes: parsedDuration,
       appointment_date: selectedDate,
       start_time: newTime,
       customer_name: newName,
@@ -195,7 +220,7 @@ export function BarberAgenda({
       appt.appointment_date
     )} saat ${formatTimeShort(appt.start_time)} için ${
       appt.service?.name ?? "berber"
-    } randevunuzu hatırlatmak isteriz. Görüşmek üzere!`;
+    } randevunuzu hatırlatmak isteriz. Görüşmek üzere! -Mustafa Kemal Hair Studio`;
     return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
   };
 
@@ -300,7 +325,8 @@ export function BarberAgenda({
                   >
                     <div className="min-w-0">
                       <p className="font-display text-sm font-bold truncate">
-                        {formatTimeShort(startingAppt.start_time)}{" "}
+                        {formatTimeShort(startingAppt.start_time)} -{" "}
+                        {formatTimeShort(startingAppt.end_time)} •{" "}
                         {startingAppt.customer_name}
                       </p>
                       <p
@@ -325,9 +351,13 @@ export function BarberAgenda({
                     )}
                   </button>
                 ) : coveredByEarlier ? (
-                  <div className="h-full w-full rounded-lg bg-accent/10 border border-dashed border-accent/25 px-3 py-2 text-[11px] text-ink-muted flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => openApptSheet(coveredByEarlier)}
+                    className="h-full w-full rounded-lg bg-accent/10 border border-dashed border-accent/25 px-3 py-2 text-left text-[11px] text-ink-muted flex items-center hover:border-accent/50 transition-colors cursor-pointer"
+                  >
                     Devam ediyor ({coveredByEarlier.customer_name})
-                  </div>
+                  </button>
                 ) : (
                   <button
                     type="button"
@@ -401,7 +431,7 @@ export function BarberAgenda({
                   <Input
                     type="number"
                     min="0"
-                    step="0.01"
+                    step="1"
                     placeholder="Örn. 700"
                     value={newPrice}
                     onChange={(e) => setNewPrice(e.target.value)}
@@ -420,14 +450,50 @@ export function BarberAgenda({
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-ink">
-                    Telefon
+                    Telefon (Opsiyonel)
                   </label>
                   <Input
                     type="tel"
-                    required
                     placeholder="0532..."
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-ink">
+                  İşlem Süresi (dk) — 15&apos;in katları
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[15, 30, 45, 60].map((mins) => {
+                    const active = Number(newDuration) === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setNewDuration(String(mins))}
+                        className={cn(
+                          "rounded-full border px-3 py-1.5 text-xs font-semibold transition-all",
+                          active
+                            ? "border-accent bg-accent text-white"
+                            : "border-border-subtle bg-surface-elevated text-ink-secondary hover:text-ink"
+                        )}
+                      >
+                        {mins} dk
+                      </button>
+                    );
+                  })}
+                  <Input
+                    type="number"
+                    min="15"
+                    max="480"
+                    step="15"
+                    required
+                    value={newDuration}
+                    onChange={(e) => setNewDuration(e.target.value)}
+                    className="h-8 w-24 text-xs"
+                    placeholder="Örn. 75"
                   />
                 </div>
               </div>

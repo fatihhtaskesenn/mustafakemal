@@ -87,6 +87,7 @@ export function createDevAppointment(params: {
   barber_id?: string | null;
   barber_name?: string | null;
   final_price?: number | null;
+  duration_minutes?: number | null;
   customer_name: string;
   customer_phone: string;
   appointment_date: string;
@@ -101,7 +102,11 @@ export function createDevAppointment(params: {
   }
 
   const startMin = timeToMinutes(params.start_time);
-  const endMin = startMin + svc.duration_minutes;
+  const effectiveDuration =
+    params.duration_minutes && params.duration_minutes > 0
+      ? params.duration_minutes
+      : svc.duration_minutes;
+  const endMin = startMin + effectiveDuration;
   const endTime = minutesToTime(endMin);
   const buffer = params.buffer_minutes ?? 0;
 
@@ -336,7 +341,6 @@ function ensureBarbersStore(): Barber[] {
           name: "Mustafa Kemal",
           title: "BERBER",
           pin: "1234",
-          commission_rate: 100,
           is_active: true,
           created_at: now,
           updated_at: now,
@@ -346,7 +350,6 @@ function ensureBarbersStore(): Barber[] {
           name: "Umut Kala",
           title: "BERBER",
           pin: "1234",
-          commission_rate: 50,
           is_active: true,
           created_at: now,
           updated_at: now,
@@ -356,7 +359,6 @@ function ensureBarbersStore(): Barber[] {
           name: "Ömer Tekin",
           title: "BERBER",
           pin: "1234",
-          commission_rate: 50,
           is_active: true,
           created_at: now,
           updated_at: now,
@@ -366,7 +368,6 @@ function ensureBarbersStore(): Barber[] {
           name: "Emre Kaya",
           title: "BERBER",
           pin: "1234",
-          commission_rate: 50,
           is_active: true,
           created_at: now,
           updated_at: now,
@@ -409,7 +410,6 @@ export function upsertDevBarber(params: {
   name: string;
   title: string;
   pin: string;
-  commission_rate: number;
   is_active: boolean;
 }): Barber {
   const items = ensureBarbersStore();
@@ -423,7 +423,6 @@ export function upsertDevBarber(params: {
         name: params.name.trim(),
         title: params.title.trim() || "Berber",
         pin: params.pin.trim(),
-        commission_rate: params.commission_rate,
         is_active: params.is_active,
         updated_at: now,
       };
@@ -437,7 +436,6 @@ export function upsertDevBarber(params: {
     name: params.name.trim(),
     title: params.title.trim() || "Berber",
     pin: params.pin.trim(),
-    commission_rate: params.commission_rate,
     is_active: params.is_active,
     created_at: now,
     updated_at: now,

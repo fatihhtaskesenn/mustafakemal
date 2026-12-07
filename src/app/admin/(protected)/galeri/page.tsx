@@ -1,12 +1,12 @@
 import { requireManager } from "@/lib/auth/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { getDevGalleryImages } from "@/lib/data/dev-store";
 import { GalleryManager } from "@/components/admin/gallery-manager";
 import type { GalleryImage } from "@/types/database";
 
 export default async function AdminGalleryPage() {
   await requireManager();
-  const supabase = await createClient();
+  const supabase = await createAdminClient();
   let images: GalleryImage[];
   if (supabase) {
     const { data } = await supabase

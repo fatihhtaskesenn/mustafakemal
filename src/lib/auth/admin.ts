@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -6,6 +7,52 @@ import type { User } from "@supabase/supabase-js";
 import type { PanelRole } from "@/types/database";
 
 export const DEV_ADMIN_COOKIE = "berber_dev_admin";
+
+function getSessionSecret(): string {
+  return (
+    process.env.ADMIN_SESSION_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    "mk-hair-studio-dev-session-secret"
+  );
+}
+
+export function encodeAdminCookie(payload: DevCookiePayload): string {
+  const data = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(data)
+    .digest("base64url");
+  return `${data}.${sig}`;
+}
+
+export function decodeAdminCookie(rawCookie: string): DevCookiePayload | null {
+  const parts = rawCookie.split(".");
+  if (parts.length !== 2) return null;
+  const [data, sig] = parts;
+  if (!data || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(data)
+    .digest("base64url");
+
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (
+    sigBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(sigBuf, expectedBuf)
+  ) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(
+      Buffer.from(data, "base64url").toString("utf8")
+    ) as DevCookiePayload;
+  } catch {
+    return null;
+  }
+}
 
 export type ManagerMode = "management" | "barber";
 
@@ -67,8 +114,8 @@ export async function getAdminSession(): Promise<AdminSession | null> {
       return buildManagerSession("management");
     }
 
-    try {
-      const parsed = JSON.parse(rawCookie) as DevCookiePayload;
+    const parsed = decodeAdminCookie(rawCookie);
+    if (parsed) {
       if (parsed.canSwitchMode || parsed.panelRole === "manager") {
         return buildManagerSession(parsed.managerMode ?? "management");
       }
@@ -93,16 +140,14 @@ export async function getAdminSession(): Promise<AdminSession | null> {
           managerMode: "management",
         };
       }
-    } catch {
-      return null;
     }
 
     return null;
   }
 
   if (rawCookie) {
-    try {
-      const parsed = JSON.parse(rawCookie) as DevCookiePayload;
+    const parsed = decodeAdminCookie(rawCookie);
+    if (parsed) {
       if (parsed.canSwitchMode || parsed.panelRole === "manager") {
         return buildManagerSession(parsed.managerMode ?? "management");
       }
@@ -127,8 +172,6 @@ export async function getAdminSession(): Promise<AdminSession | null> {
           managerMode: "management",
         };
       }
-    } catch {
-      // Ignore malformed cookie and fall through to Supabase auth
     }
   }
 

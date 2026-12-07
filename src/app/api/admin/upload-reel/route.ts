@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { getStoragePublicUrl, isSupabaseConfigured } from "@/lib/supabase/config";
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
@@ -10,10 +10,10 @@ const ALLOWED_EXTENSIONS = new Set(["mp4", "webm", "mov"]);
 
 export async function POST(req: Request) {
   const session = await getAdminSession();
-  if (!session) {
+  if (!session || (!session.canSwitchMode && session.panelRole !== "manager")) {
     return NextResponse.json(
       { error: "Bu işlem için yönetici yetkisi gereklidir." },
-      { status: 401 }
+      { status: session ? 403 : 401 }
     );
   }
 
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   const buffer = Buffer.from(await file.arrayBuffer());
 
   if (isSupabaseConfigured()) {
-    const supabase = await createClient();
+    const supabase = await createAdminClient();
     if (!supabase) {
       return NextResponse.json(
         { error: "Veritabanı bağlantısı kurulamadı." },

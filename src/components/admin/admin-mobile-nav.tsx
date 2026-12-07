@@ -39,6 +39,7 @@ const KASA_DOCK_TABS = [
 const BARBER_DOCK_TABS = [
   { href: "/admin/randevular", label: "Ajanda", icon: CalendarDays },
   { href: "/admin/kasa", label: "Gün Sonu", icon: Wallet },
+  { href: "/admin/musteriler", label: "Müşteriler", icon: Users },
 ];
 
 export function AdminMobileBottomNav({
@@ -61,7 +62,7 @@ export function AdminMobileBottomNav({
         <div
           className={cn(
             "grid items-center gap-1",
-            panelRole === "kasa" ? "grid-cols-1" : "grid-cols-2"
+            panelRole === "kasa" ? "grid-cols-1" : "grid-cols-3"
           )}
         >
           {tabs.map((tab) => {

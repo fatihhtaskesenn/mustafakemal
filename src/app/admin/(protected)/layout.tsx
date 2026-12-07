@@ -24,7 +24,7 @@ export default async function AdminProtectedLayout({
         managerMode={session.managerMode}
       />
       <main className="flex-1 p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 max-w-7xl w-full mx-auto">
-        <AdminAppointmentNotifier />
+        {session.panelRole === "barber" && <AdminAppointmentNotifier />}
         {children}
       </main>
       <AdminMobileBottomNav panelRole={session.panelRole} />

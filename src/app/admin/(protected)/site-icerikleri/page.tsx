@@ -1,15 +1,10 @@
 import { requireManager } from "@/lib/auth/admin";
 import { getBusinessSettings } from "@/lib/data/public";
-import { getDevReelUrls } from "@/lib/data/dev-store";
 import { SiteContentManager } from "@/components/admin/site-content-manager";
 
 export default async function AdminSiteContentPage() {
   await requireManager();
   const { settings } = await getBusinessSettings();
-  const initialReelUrls =
-    settings.reel_urls && settings.reel_urls.some((u) => u.trim().length > 0)
-      ? settings.reel_urls
-      : getDevReelUrls();
 
   return (
     <div className="space-y-6">
@@ -18,10 +13,11 @@ export default async function AdminSiteContentPage() {
           Site İçerikleri
         </h1>
         <p className="text-sm text-ink-secondary mt-1">
-          Ana sayfa, reels videoları, hakkımızda ve marka görsellerini buradan güncelleyin.
+          Ana sayfa yazıları, hakkımızda ve alt bilgi metinlerini buradan
+          güncelleyin. (Galeri görselleri için Galeri bölümünü kullanın.)
         </p>
       </div>
-      <SiteContentManager settings={settings} initialReelUrls={initialReelUrls} />
+      <SiteContentManager settings={settings} />
     </div>
   );
 }

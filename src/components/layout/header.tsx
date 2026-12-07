@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   Menu,
   X,
-  Calendar,
   ArrowUpRight,
   Home,
   Scissors,

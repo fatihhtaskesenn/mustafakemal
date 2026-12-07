@@ -51,6 +51,7 @@ const KASA_NAV = [
 const BARBER_NAV = [
   { href: "/admin/randevular", label: "Ajanda", icon: CalendarDays },
   { href: "/admin/kasa", label: "Gün Sonu", icon: Wallet },
+  { href: "/admin/musteriler", label: "Müşteriler", icon: Users },
 ];
 
 export function AdminSidebar({
@@ -89,8 +90,19 @@ export function AdminSidebar({
   const handleModeSwitch = async (nextMode: ManagerMode) => {
     if (switching || managerMode === nextMode) return;
     setSwitching(true);
-    await switchManagerModeAction(nextMode);
-    if (nextMode === "barber" && pathname !== "/admin/randevular" && pathname !== "/admin/kasa") {
+    const res = await switchManagerModeAction(nextMode);
+    if (!res.success) {
+      setSwitching(false);
+      router.push("/admin/login");
+      router.refresh();
+      return;
+    }
+    if (
+      nextMode === "barber" &&
+      pathname !== "/admin/randevular" &&
+      pathname !== "/admin/kasa" &&
+      pathname !== "/admin/musteriler"
+    ) {
       router.push("/admin/randevular");
     }
     router.refresh();

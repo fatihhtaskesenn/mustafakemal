@@ -13,6 +13,7 @@ import {
   Trash2,
   Users,
   BookOpen,
+  Calendar,
 } from "lucide-react";
 import type {
   Appointment,
@@ -68,6 +69,7 @@ export function KasaManager({
   const [period, setPeriod] = useState<PeriodFilter>("today");
   const [customStart, setCustomStart] = useState<string>(todayStr);
   const [customEnd, setCustomEnd] = useState<string>(todayStr);
+  const [showCustomDate, setShowCustomDate] = useState(false);
   const effectivePeriod: PeriodFilter = isKasa ? "today" : period;
   const [showAddForm, setShowAddForm] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -105,6 +107,9 @@ export function KasaManager({
       if (a.status !== "completed") return false;
       if (!matchesPeriod(a.appointment_date)) return false;
       if (!canSeeAllBarbers && currentBarberId) {
+        if (currentBarberId === "barber-mustafa-kemal") {
+          return !a.barber_id || a.barber_id === currentBarberId;
+        }
         return a.barber_id === currentBarberId;
       }
       return true;
@@ -118,6 +123,12 @@ export function KasaManager({
       if (!matchesPeriod(e.entry_date)) return false;
       if (isKasa && e.type === "expense") return false;
       if (!canSeeAllBarbers && currentBarberId) {
+        if (currentBarberId === "barber-mustafa-kemal") {
+          return (
+            (!e.barber_id || e.barber_id === currentBarberId) &&
+            e.type === "income"
+          );
+        }
         return e.barber_id === currentBarberId && e.type === "income";
       }
       return true;
@@ -184,11 +195,8 @@ export function KasaManager({
       {
         id: string;
         name: string;
-        commissionRate: number;
         count: number;
         revenue: number;
-        barberShare: number;
-        shopShare: number;
       }
     >();
 
@@ -198,11 +206,8 @@ export function KasaManager({
       map.set(b.id, {
         id: b.id,
         name: b.name,
-        commissionRate: b.commission_rate,
         count: 0,
         revenue: 0,
-        barberShare: 0,
-        shopShare: 0,
       });
     }
 
@@ -210,11 +215,8 @@ export function KasaManager({
       map.set("__manager__", {
         id: "__manager__",
         name: "Genel Kasa",
-        commissionRate: 100,
         count: 0,
         revenue: 0,
-        barberShare: 0,
-        shopShare: 0,
       });
     }
 
@@ -225,9 +227,6 @@ export function KasaManager({
       const price = Number(appt.final_price ?? appt.service?.price ?? 0);
       row.count += 1;
       row.revenue += price;
-      const share = key === "__manager__" ? price : (price * row.commissionRate) / 100;
-      row.barberShare += share;
-      row.shopShare += price - share;
     }
 
     for (const entry of filteredEntries) {
@@ -238,9 +237,6 @@ export function KasaManager({
       const val = Number(entry.amount);
       row.count += 1;
       row.revenue += val;
-      const share = key === "__manager__" ? val : (val * row.commissionRate) / 100;
-      row.barberShare += share;
-      row.shopShare += val - share;
     }
 
     return Array.from(map.values()).filter(
@@ -319,6 +315,197 @@ export function KasaManager({
     );
   }, [completedAppointments, filteredEntries]);
 
+  // Dedicated mobile-first Gün Sonu view for Barbers
+  if (panelRole === "barber") {
+    return (
+      <div className="mx-auto max-w-xl space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h1 className="font-display text-2xl font-bold text-ink">
+              Gün Sonu
+            </h1>
+            <p className="text-xs text-ink-secondary">
+              {currentBarberName} •{" "}
+              {period === "today" ? formatDateTr(todayStr) : "Dönem Özeti"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCustomDate((v) => !v)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer",
+              showCustomDate || period === "custom"
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-border-subtle bg-surface text-ink-secondary"
+            )}
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            <span>Tarih</span>
+          </button>
+        </div>
+
+        {/* Thumb-friendly Period Strip */}
+        <div className="grid grid-cols-5 gap-1 rounded-xl bg-muted/70 p-1">
+          {(
+            [
+              { key: "today", label: "Bugün" },
+              { key: "week", label: "7 Gün" },
+              { key: "month", label: "Bu Ay" },
+              { key: "year", label: "Bu Yıl" },
+              { key: "all", label: "Tümü" },
+            ] as Array<{ key: PeriodFilter; label: string }>
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => {
+                setPeriod(tab.key);
+                setShowCustomDate(false);
+              }}
+              className={cn(
+                "rounded-lg py-2 text-[11px] font-semibold transition-colors cursor-pointer",
+                period === tab.key
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-ink-secondary hover:text-ink"
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {showCustomDate && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface/85 p-3">
+            <Input
+              type="date"
+              aria-label="Başlangıç tarihi"
+              value={customStart}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCustomStart(val);
+                if (!customEnd || customEnd < val) setCustomEnd(val);
+                setPeriod("custom");
+              }}
+              className="h-9 text-xs"
+            />
+            <span className="text-xs text-ink-muted">–</span>
+            <Input
+              type="date"
+              aria-label="Bitiş tarihi"
+              value={customEnd}
+              onChange={(e) => {
+                setCustomEnd(e.target.value);
+                setPeriod("custom");
+              }}
+              className="h-9 text-xs"
+            />
+          </div>
+        )}
+
+        {/* Hero Revenue Card */}
+        <div className="rounded-2xl border border-accent/35 bg-gradient-to-br from-surface via-surface to-accent-soft p-5 shadow-lg space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                Toplam Ciro
+              </p>
+              <p className="font-display text-4xl font-bold text-accent mt-1 tabular-nums">
+                {formatPrice(summary.totalIncome)}
+              </p>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <Wallet className="h-5 w-5" />
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-border-subtle/70 pt-3 text-sm">
+            <span className="text-ink-muted">Tamamlanan İşlem</span>
+            <span className="font-display font-bold text-ink">
+              {completedAppointments.length} müşteri
+            </span>
+          </div>
+        </div>
+
+        {/* 2x2 Payment Breakdown Chips */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+            <div className="flex items-center justify-between text-xs text-emerald-300">
+              <span className="font-medium">Nakit</span>
+              <Banknote className="h-4 w-4" />
+            </div>
+            <p className="font-display text-lg font-bold text-ink mt-1 tabular-nums">
+              {formatPrice(summary.cashTotal)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3">
+            <div className="flex items-center justify-between text-xs text-sky-300">
+              <span className="font-medium">Kredi Kartı</span>
+              <CreditCard className="h-4 w-4" />
+            </div>
+            <p className="font-display text-lg font-bold text-ink mt-1 tabular-nums">
+              {formatPrice(summary.cardTotal)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+            <div className="flex items-center justify-between text-xs text-amber-300">
+              <span className="font-medium">IBAN</span>
+              <ArrowRightLeft className="h-4 w-4" />
+            </div>
+            <p className="font-display text-lg font-bold text-ink mt-1 tabular-nums">
+              {formatPrice(summary.transferTotal)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3">
+            <div className="flex items-center justify-between text-xs text-red-300">
+              <span className="font-medium">Borç</span>
+              <BookOpen className="h-4 w-4" />
+            </div>
+            <p className="font-display text-lg font-bold text-ink mt-1 tabular-nums">
+              {formatPrice(summary.debtTotal)}
+            </p>
+          </div>
+        </div>
+
+        {/* Completed Transactions */}
+        <div className="space-y-2.5">
+          <h2 className="font-display text-base font-bold text-ink px-1">
+            İşlem Detayları ({timeline.length})
+          </h2>
+
+          {timeline.length === 0 ? (
+            <Card>
+              <CardContent className="p-6 text-center text-sm text-ink-secondary">
+                Seçili dönemde tamamlanan işlem bulunmuyor.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-2">
+              {timeline.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface/85 px-3.5 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-ink-muted">
+                      {formatDateTr(item.date)} •{" "}
+                      {PAYMENT_LABELS[item.paymentMethod]}
+                    </p>
+                  </div>
+                  <span className="font-display text-base font-bold text-accent tabular-nums shrink-0">
+                    {formatPrice(item.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -334,8 +521,8 @@ export function KasaManager({
             {isKasa
               ? `Bugün (${formatDateTr(todayStr)}) tüm berberlerin müşterileri ve günlük cirosu.`
               : isManager
-                ? "Tüm geçmiş dönemler, berber ciroları, primler ve gelir-gider hareketleri."
-                : "Tamamladığınız işlemler ve günlük kazancınızın özeti."}
+                ? "Tüm geçmiş dönemler, berber ciroları ve gelir-gider hareketleri."
+                : "Tamamladığınız işlemler ve günlük cironuz."}
           </p>
         </div>
 
@@ -471,7 +658,7 @@ export function KasaManager({
                   <Input
                     type="number"
                     min="1"
-                    step="0.01"
+                    step="1"
                     required
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
@@ -595,27 +782,19 @@ export function KasaManager({
           <CardContent className="p-5 space-y-1">
             <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
               <span>
-                {isManager
-                  ? "Net Kasa"
-                  : isKasa
-                    ? "Bugünkü Kasa"
-                    : "Tahmini Prim Payınız"}
+                {isManager ? "Net Kasa" : "Bugünkü Kasa"}
               </span>
               <Wallet className="h-4 w-4 text-accent" />
             </div>
             <p className="font-display text-2xl font-bold text-ink">
               {isManager
                 ? formatPrice(summary.netKasa)
-                : isKasa
-                  ? formatPrice(summary.totalIncome)
-                  : formatPrice(barberBreakdown[0]?.barberShare ?? 0)}
+                : formatPrice(summary.totalIncome)}
             </p>
             <p className="text-[11px] text-ink-muted">
               {isManager
                 ? "Gelir - Gider net bakiyesi"
-                : isKasa
-                  ? "Bugünkü tüm berber toplamı"
-                  : `Prim oranı: %${barberBreakdown[0]?.commissionRate ?? 50}`}
+                : "Bugünkü tüm berber toplamı"}
             </p>
           </CardContent>
         </Card>
@@ -669,7 +848,7 @@ export function KasaManager({
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-accent" />
             <h2 className="font-display text-lg font-semibold text-ink">
-              {canSeeAllBarbers ? "Berber Bazlı Ciro & Prim Dağılımı" : "Kazanç Özeti"}
+              Berber Bazlı Ciro Dağılımı
             </h2>
           </div>
 
@@ -684,38 +863,19 @@ export function KasaManager({
                 {barberBreakdown.map((row) => (
                   <div
                     key={row.id}
-                    className="rounded-xl border border-border-subtle bg-muted/40 p-3.5 space-y-2"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-muted/40 p-3.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-display text-sm font-bold text-ink truncate">
-                          {row.name}
-                        </p>
-                        <p className="text-[11px] text-ink-muted">
-                          {row.count} işlem • Prim %{row.commissionRate}
-                        </p>
-                      </div>
-                      <span className="font-display text-lg font-bold text-accent tabular-nums shrink-0">
-                        {formatPrice(row.revenue)}
-                      </span>
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-bold text-ink truncate">
+                        {row.name}
+                      </p>
+                      <p className="text-[11px] text-ink-muted">
+                        {row.count} işlem
+                      </p>
                     </div>
-
-                    <div className="flex items-center justify-between border-t border-border-subtle/60 pt-2 text-xs">
-                      <span className="text-ink-secondary">
-                        Berber Payı:{" "}
-                        <strong className="text-emerald-400">
-                          {formatPrice(row.barberShare)}
-                        </strong>
-                      </span>
-                      {canSeeAllBarbers && (
-                        <span className="text-ink-secondary">
-                          Dükkan:{" "}
-                          <strong className="text-ink">
-                            {formatPrice(row.shopShare)}
-                          </strong>
-                        </span>
-                      )}
-                    </div>
+                    <span className="font-display text-lg font-bold text-accent tabular-nums shrink-0">
+                      {formatPrice(row.revenue)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -726,13 +886,10 @@ export function KasaManager({
                   <thead>
                     <tr className="border-b border-border-subtle text-xs text-ink-muted">
                       <th className="py-2.5 pr-4 font-medium">Berber</th>
-                      <th className="py-2.5 px-4 font-medium">İşlem</th>
-                      <th className="py-2.5 px-4 font-medium">Toplam Ciro</th>
-                      <th className="py-2.5 px-4 font-medium">Prim Oranı</th>
-                      <th className="py-2.5 px-4 font-medium">Berber Payı</th>
-                      {canSeeAllBarbers && (
-                        <th className="py-2.5 pl-4 font-medium">Dükkan Payı</th>
-                      )}
+                      <th className="py-2.5 px-4 font-medium">İşlem Sayısı</th>
+                      <th className="py-2.5 pl-4 text-right font-medium">
+                        Toplam Ciro
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle">
@@ -744,20 +901,9 @@ export function KasaManager({
                         <td className="py-3 px-4 text-ink-secondary">
                           {row.count}
                         </td>
-                        <td className="py-3 px-4 font-semibold text-ink">
+                        <td className="py-3 pl-4 text-right font-semibold text-accent">
                           {formatPrice(row.revenue)}
                         </td>
-                        <td className="py-3 px-4 text-ink-secondary">
-                          %{row.commissionRate}
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-emerald-400">
-                          {formatPrice(row.barberShare)}
-                        </td>
-                        {canSeeAllBarbers && (
-                          <td className="py-3 pl-4 font-semibold text-ink">
-                            {formatPrice(row.shopShare)}
-                          </td>
-                        )}
                       </tr>
                     ))}
                   </tbody>

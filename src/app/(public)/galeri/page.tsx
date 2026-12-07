@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Calendar } from "lucide-react";
 import { getVisibleGalleryImages } from "@/lib/data/public";
 import { GalleryGrid } from "@/components/public/gallery-grid";
 import { Card, CardContent } from "@/components/ui/card";

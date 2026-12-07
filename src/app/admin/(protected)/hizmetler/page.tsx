@@ -1,11 +1,11 @@
 import { requireManager } from "@/lib/auth/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { ServicesManager } from "@/components/admin/services-manager";
 import type { Service } from "@/types/database";
 
 export default async function AdminServicesPage() {
   await requireManager();
-  const supabase = await createClient();
+  const supabase = await createAdminClient();
   const { data } = supabase
     ? await supabase
         .from("services")

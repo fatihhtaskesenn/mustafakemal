@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/admin";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { getDevAppointments, getDevBarbers } from "@/lib/data/dev-store";
 import { getActiveServices, getBusinessSettings } from "@/lib/data/public";
 import { getTodayInTimezone } from "@/lib/utils/format";
@@ -13,7 +13,7 @@ export default async function AdminAppointmentsPage() {
   if (session.panelRole === "kasa") {
     redirect("/admin/kasa");
   }
-  const supabase = await createClient();
+  const supabase = await createAdminClient();
   const [{ settings }, services] = await Promise.all([
     getBusinessSettings(),
     getActiveServices(),
@@ -33,16 +33,23 @@ export default async function AdminAppointmentsPage() {
       supabase
         .from("barbers")
         .select("*")
-        .eq("is_active", true)
         .order("name", { ascending: true }),
     ]);
 
-    barbers = (barbersRes.data ?? []) as Barber[];
-    const barberMap = new Map(barbers.map((b) => [b.id, b.name]));
-    appointments = ((apptsRes.data ?? []) as Appointment[]).map((a) => ({
-      ...a,
-      barber_name: a.barber_id ? barberMap.get(a.barber_id) ?? null : null,
-    }));
+    const allBarbers = (barbersRes.data ?? []) as Barber[];
+    barbers = allBarbers.filter((b) => b.is_active);
+    const barberMap = new Map(allBarbers.map((b) => [b.id, b.name]));
+    appointments = ((apptsRes.data ?? []) as Appointment[]).map((a) => {
+      const mappedName = a.barber_id ? barberMap.get(a.barber_id) ?? null : null;
+      const noteMatch =
+        !mappedName && a.admin_note
+          ? a.admin_note.match(/^(.+?)\s+tarafından\s+(?:eklendi|tamamlandı)/i)
+          : null;
+      return {
+        ...a,
+        barber_name: mappedName ?? (noteMatch ? noteMatch[1].trim() : null),
+      };
+    });
   } else {
     barbers = getDevBarbers().filter((b) => b.is_active);
     appointments = getDevAppointments();
@@ -51,7 +58,11 @@ export default async function AdminAppointmentsPage() {
   // Each barber sees strictly their own manual calendar; Sistem (manager) sees all
   const visibleAppointments =
     session.panelRole === "barber" && session.barberId
-      ? appointments.filter((a) => a.barber_id === session.barberId)
+      ? session.canSwitchMode
+        ? appointments.filter(
+            (a) => !a.barber_id || a.barber_id === session.barberId
+          )
+        : appointments.filter((a) => a.barber_id === session.barberId)
       : appointments;
 
   if (session.panelRole === "barber") {
