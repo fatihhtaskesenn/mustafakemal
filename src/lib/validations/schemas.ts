@@ -65,7 +65,7 @@ export const serviceSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  login_type: z.enum(["manager", "barber"]).default("manager"),
+  login_type: z.enum(["manager", "barber", "kasa"]).default("manager"),
   barber_id: z.string().optional().default(""),
   password: z.string().optional().default(""),
 });
@@ -80,8 +80,10 @@ export const barberSchema = z.object({
   pin: z
     .string()
     .trim()
-    .min(4, "Giriş şifresi/PIN en az 4 karakter olmalıdır.")
-    .max(32, "Giriş şifresi/PIN en fazla 32 karakter olabilir."),
+    .max(32, "Giriş şifresi/PIN en fazla 32 karakter olabilir.")
+    .optional()
+    .default("1234")
+    .transform((v) => (v && v.length >= 1 ? v : "1234")),
   commission_rate: z.coerce
     .number()
     .min(0, "Prim oranı %0 ile %100 arasında olmalıdır.")

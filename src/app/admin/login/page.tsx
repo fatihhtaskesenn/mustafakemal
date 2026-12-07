@@ -31,12 +31,16 @@ export default function AdminLoginPage() {
       .catch(() => setBarbers([]));
   }, []);
 
-  const handleSystemLogin = async (targetPath: string, key: string) => {
+  const handlePanelLogin = async (
+    loginType: "manager" | "kasa",
+    targetPath: string,
+    key: string
+  ) => {
     if (loadingId) return;
     setServerError(null);
     setLoadingId(key);
     const res = await loginAdminAction({
-      login_type: "manager",
+      login_type: loginType,
       barber_id: "",
       password: "",
     });
@@ -67,6 +71,12 @@ export default function AdminLoginPage() {
     router.refresh();
   };
 
+  const staffBarbers = barbers.filter(
+    (b) =>
+      b.id !== "barber-mustafa-kemal" &&
+      b.name.trim().toLocaleLowerCase("tr-TR") !== "mustafa kemal"
+  );
+
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#0d0a0c] bg-[radial-gradient(circle_at_50%_15%,rgba(125,25,44,0.22),transparent_55%)] px-4 py-10">
       <div className="w-full max-w-md space-y-6">
@@ -92,11 +102,60 @@ export default function AdminLoginPage() {
           </div>
         )}
 
-        {/* Barber Profile Cards Grid (Everyone labeled BERBER) */}
-        <div className="grid grid-cols-2 gap-4 pt-2">
-          {barbers.map((barber) => {
+        {/* Featured Manager Card: Mustafa Kemal (Larger & at the Top) */}
+        <button
+          type="button"
+          disabled={Boolean(loadingId)}
+          onClick={() =>
+            handlePanelLogin("manager", "/admin/randevular", "manager")
+          }
+          className={cn(
+            "group relative flex w-full items-center justify-between gap-3 rounded-3xl bg-gradient-to-br from-[#311520] via-[#1f0d14] to-[#14080d] border border-[#d8a74a]/45 px-5 py-5 text-left shadow-[0_18px_42px_rgba(0,0,0,0.55)] transition-all duration-300 cursor-pointer",
+            "hover:border-[#d8a74a]/80 hover:from-[#3c1927] hover:shadow-[0_22px_48px_rgba(216,167,74,0.2)] active:scale-[0.98]",
+            loadingId && loadingId !== "manager" && "opacity-60"
+          )}
+        >
+          <div className="relative z-10 flex items-center gap-4 min-w-0">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#a67624] font-display text-2xl font-bold text-[#140e08] shadow-[0_0_24px_rgba(216,167,74,0.5)] transition-transform duration-300 group-hover:scale-105">
+              {loadingId === "manager" ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                "M"
+              )}
+            </span>
+            <div className="space-y-1 min-w-0">
+              <p className="font-display text-lg sm:text-xl font-bold text-[#f7e7c0] truncate">
+                Mustafa Kemal
+              </p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#d8a74a]">
+                YÖNETİCİ BERBER
+              </p>
+            </div>
+          </div>
+
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/media/man.png"
+            alt=""
+            className={cn(
+              "relative z-10 shrink-0 h-28 w-auto sm:h-32 object-contain pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.9)] transition-transform duration-300 ease-out origin-bottom",
+              "group-hover:scale-110 group-active:scale-115",
+              loadingId === "manager" && "scale-115"
+            )}
+          />
+        </button>
+
+        {/* Staff Barber Profile Cards Grid */}
+        <div className="grid grid-cols-2 gap-4">
+          {staffBarbers.map((barber) => {
             const isLoading = loadingId === barber.id;
-            return (
+            const staffBarbers = barbers.filter(
+    (b) =>
+      b.id !== "barber-mustafa-kemal" &&
+      b.name.trim().toLocaleLowerCase("tr-TR") !== "mustafa kemal"
+  );
+
+  return (
               <button
                 key={barber.id}
                 type="button"
@@ -142,41 +201,41 @@ export default function AdminLoginPage() {
           })}
         </div>
 
-        {/* Full-width Sistem / Kasa Paneli Entry */}
+        {/* Kasa Paneli */}
         <button
           type="button"
           disabled={Boolean(loadingId)}
-          onClick={() => handleSystemLogin("/admin/kasa", "sistem")}
+          onClick={() => handlePanelLogin("kasa", "/admin/kasa", "kasa")}
           className={cn(
             "flex w-full items-center justify-between rounded-2xl border border-[#d8a74a]/30 bg-[#181316]/95 px-5 py-4 transition-all cursor-pointer",
             "hover:border-[#d8a74a]/75 hover:bg-[#21191d] hover:shadow-[0_10px_30px_rgba(216,167,74,0.14)] active:scale-[0.98]",
-            loadingId && loadingId !== "sistem" && "opacity-60"
+            loadingId && loadingId !== "kasa" && "opacity-60"
           )}
         >
           <div className="flex items-center gap-3">
-            {loadingId === "sistem" ? (
+            {loadingId === "kasa" ? (
               <Loader2 className="h-5 w-5 animate-spin text-[#d8a74a]" />
             ) : (
               <Laptop className="h-5 w-5 text-[#d8a74a]" />
             )}
             <div className="text-left">
               <p className="font-display text-sm font-bold text-[#f7e7c0]">
-                Sisteme Giriş (Kasa Paneli)
+                Kasa Paneli
               </p>
               <p className="text-[10px] font-medium text-[#9b8d84]">
-                Tüm müşteriler, berber ciroları ve yönetim
+                Bugünkü tüm berberlerin cirosu ve günlük kasa
               </p>
             </div>
           </div>
           <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#d8a74a]">
-            SİSTEM
+            GÜNLÜK KASA
           </span>
         </button>
 
         {/* Bottom Helper & Back Link */}
         <div className="text-center space-y-2.5 pt-1">
           <p className="text-xs text-[#9b8d84]">
-            Takvim ve cironuz için adınıza, genel takip için Sisteme dokunun
+            Giriş için adınıza veya ilgili panele dokunun
           </p>
           <div>
             <Link

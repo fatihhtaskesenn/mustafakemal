@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
   assertAdminOrThrow,
+  assertKasaOrManagerOrThrow,
   assertManagerOrThrow,
   DEV_ADMIN_COOKIE,
 } from "@/lib/auth/admin";
@@ -47,7 +48,7 @@ export interface AdminActionResult {
 }
 
 export async function loginAdminAction(payload: {
-  login_type?: "manager" | "barber";
+  login_type?: "manager" | "barber" | "kasa";
   barber_id?: string;
   password?: string;
 }): Promise<AdminActionResult> {
@@ -112,13 +113,33 @@ export async function loginAdminAction(payload: {
     return { success: true, message: "Giriş başarılı." };
   }
 
+  if (parsed.data.login_type === "kasa") {
+    cookieStore.set(
+      DEV_ADMIN_COOKIE,
+      JSON.stringify({
+        panelRole: "kasa",
+        barberId: null,
+        displayName: "Kasa Paneli",
+      }),
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+      }
+    );
+    revalidatePath("/admin");
+    return { success: true, message: "Kasa girişi başarılı." };
+  }
+
   // Temporary passwordless manager login for preview/testing
   cookieStore.set(
     DEV_ADMIN_COOKIE,
     JSON.stringify({
       panelRole: "manager",
       barberId: null,
-      displayName: "Yönetici Berber",
+      displayName: "Mustafa Kemal",
+      canSwitchMode: true,
+      managerMode: "management",
     }),
     {
       httpOnly: true,
@@ -128,6 +149,36 @@ export async function loginAdminAction(payload: {
   );
   revalidatePath("/admin");
   return { success: true, message: "Giriş başarılı." };
+}
+
+export async function switchManagerModeAction(
+  mode: "management" | "barber"
+): Promise<AdminActionResult> {
+  await assertManagerOrThrow();
+  const cookieStore = await cookies();
+  cookieStore.set(
+    DEV_ADMIN_COOKIE,
+    JSON.stringify({
+      panelRole: "manager",
+      barberId: null,
+      displayName: "Mustafa Kemal",
+      canSwitchMode: true,
+      managerMode: mode,
+    }),
+    {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+    }
+  );
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/randevular");
+  revalidatePath("/admin/kasa");
+  return {
+    success: true,
+    message:
+      mode === "barber" ? "Berber moduna geçildi." : "Yönetim moduna geçildi.",
+  };
 }
 
 export async function logoutAdminAction() {
@@ -878,12 +929,19 @@ export async function createKasaEntryAction(params: {
   barber_id?: string | null;
   barber_name?: string | null;
 }): Promise<AdminActionResult> {
-  const session = await assertManagerOrThrow();
+  const session = await assertKasaOrManagerOrThrow();
   const parsed = kasaEntrySchema.safeParse(params);
   if (!parsed.success) {
     return {
       success: false,
       message: parsed.error.issues[0]?.message ?? "Geçersiz kasa kaydı.",
+    };
+  }
+
+  if (parsed.data.type === "expense" && session.panelRole !== "manager") {
+    return {
+      success: false,
+      message: "Gider kaydı yalnızca Yönetici Berber panelinden eklenebilir.",
     };
   }
 
@@ -930,7 +988,7 @@ export async function createKasaEntryAction(params: {
 export async function deleteKasaEntryAction(
   id: string
 ): Promise<AdminActionResult> {
-  await assertManagerOrThrow();
+  await assertKasaOrManagerOrThrow();
   const supabase = await createClient();
   if (!supabase) {
     const ok = deleteDevKasaEntry(id);

@@ -24,7 +24,7 @@ interface BarberFormState {
 const EMPTY_FORM: BarberFormState = {
   name: "",
   title: "Berber",
-  pin: "",
+  pin: "1234",
   commission_rate: "50",
   is_active: true,
 };
@@ -177,11 +177,9 @@ export function BarbersManager({
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-sm font-medium text-ink">
-                    Giriş PIN / Şifre (En az 4 karakter)
+                    Giriş PIN / Şifre (Opsiyonel)
                   </label>
                   <Input
-                    required
-                    minLength={4}
                     value={form.pin}
                     onChange={(e) => setForm({ ...form, pin: e.target.value })}
                     placeholder="Örn. 1234"

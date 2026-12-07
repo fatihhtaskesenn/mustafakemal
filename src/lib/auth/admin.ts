@@ -7,10 +7,14 @@ import type { PanelRole } from "@/types/database";
 
 export const DEV_ADMIN_COOKIE = "berber_dev_admin";
 
+export type ManagerMode = "management" | "barber";
+
 export interface DevCookiePayload {
   panelRole: PanelRole;
   barberId: string | null;
   displayName: string;
+  canSwitchMode?: boolean;
+  managerMode?: ManagerMode;
 }
 
 export interface AdminSession {
@@ -19,6 +23,37 @@ export interface AdminSession {
   panelRole: PanelRole;
   barberId: string | null;
   displayName: string;
+  canSwitchMode: boolean;
+  managerMode: ManagerMode;
+}
+
+function buildManagerSession(mode: ManagerMode): AdminSession {
+  if (mode === "barber") {
+    return {
+      user: {
+        id: "barber-mustafa-kemal",
+        email: process.env.ADMIN_EMAIL || "yonetici@berber.local",
+      },
+      role: "admin",
+      panelRole: "barber",
+      barberId: "barber-mustafa-kemal",
+      displayName: "Mustafa Kemal",
+      canSwitchMode: true,
+      managerMode: "barber",
+    };
+  }
+  return {
+    user: {
+      id: "dev-manager",
+      email: process.env.ADMIN_EMAIL || "yonetici@berber.local",
+    },
+    role: "admin",
+    panelRole: "manager",
+    barberId: null,
+    displayName: "Mustafa Kemal",
+    canSwitchMode: true,
+    managerMode: "management",
+  };
 }
 
 export async function getAdminSession(): Promise<AdminSession | null> {
@@ -29,27 +64,23 @@ export async function getAdminSession(): Promise<AdminSession | null> {
     if (!rawCookie) return null;
 
     if (rawCookie === "1") {
-      return {
-        user: {
-          id: "dev-manager",
-          email: process.env.ADMIN_EMAIL || "yonetici@berber.local",
-        },
-        role: "admin",
-        panelRole: "manager",
-        barberId: null,
-        displayName: "Yönetici Berber",
-      };
+      return buildManagerSession("management");
     }
 
     try {
       const parsed = JSON.parse(rawCookie) as DevCookiePayload;
-      if (parsed.panelRole === "manager" || parsed.panelRole === "barber") {
+      if (parsed.canSwitchMode || parsed.panelRole === "manager") {
+        return buildManagerSession(parsed.managerMode ?? "management");
+      }
+      if (parsed.panelRole === "barber" || parsed.panelRole === "kasa") {
         return {
           user: {
-            id: parsed.barberId ? `barber-${parsed.barberId}` : "dev-manager",
+            id: parsed.barberId
+              ? `barber-${parsed.barberId}`
+              : "dev-kasa",
             email:
-              parsed.panelRole === "manager"
-                ? process.env.ADMIN_EMAIL || "yonetici@berber.local"
+              parsed.panelRole === "kasa"
+                ? "kasa@berber.local"
                 : `${parsed.barberId ?? "berber"}@berber.local`,
           },
           role: "admin",
@@ -57,7 +88,9 @@ export async function getAdminSession(): Promise<AdminSession | null> {
           barberId: parsed.barberId ?? null,
           displayName:
             parsed.displayName ||
-            (parsed.panelRole === "manager" ? "Yönetici Berber" : "Berber"),
+            (parsed.panelRole === "kasa" ? "Kasa Paneli" : "Berber"),
+          canSwitchMode: false,
+          managerMode: "management",
         };
       }
     } catch {
@@ -67,17 +100,21 @@ export async function getAdminSession(): Promise<AdminSession | null> {
     return null;
   }
 
-  // Allow direct preview/dev cookie session for both manager and barber
   if (rawCookie) {
     try {
       const parsed = JSON.parse(rawCookie) as DevCookiePayload;
-      if (parsed.panelRole === "manager" || parsed.panelRole === "barber") {
+      if (parsed.canSwitchMode || parsed.panelRole === "manager") {
+        return buildManagerSession(parsed.managerMode ?? "management");
+      }
+      if (parsed.panelRole === "barber" || parsed.panelRole === "kasa") {
         return {
           user: {
-            id: parsed.barberId ? `barber-${parsed.barberId}` : "dev-manager",
+            id: parsed.barberId
+              ? `barber-${parsed.barberId}`
+              : "dev-kasa",
             email:
-              parsed.panelRole === "manager"
-                ? process.env.ADMIN_EMAIL || "yonetici@berber.local"
+              parsed.panelRole === "kasa"
+                ? "kasa@berber.local"
                 : `${parsed.barberId ?? "berber"}@berber.local`,
           },
           role: "admin",
@@ -85,7 +122,9 @@ export async function getAdminSession(): Promise<AdminSession | null> {
           barberId: parsed.barberId ?? null,
           displayName:
             parsed.displayName ||
-            (parsed.panelRole === "manager" ? "Yönetici Berber" : "Berber"),
+            (parsed.panelRole === "kasa" ? "Kasa Paneli" : "Berber"),
+          canSwitchMode: false,
+          managerMode: "management",
         };
       }
     } catch {
@@ -114,11 +153,8 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   }
 
   return {
+    ...buildManagerSession("management"),
     user,
-    role: "admin",
-    panelRole: "manager",
-    barberId: null,
-    displayName: "Yönetici Berber",
   };
 }
 
@@ -132,7 +168,7 @@ export async function requireAdmin(): Promise<AdminSession> {
 
 export async function requireManager(): Promise<AdminSession> {
   const session = await requireAdmin();
-  if (session.panelRole !== "manager") {
+  if (!session.canSwitchMode && session.panelRole !== "manager") {
     redirect("/admin/randevular");
   }
   return session;
@@ -148,8 +184,22 @@ export async function assertAdminOrThrow(): Promise<AdminSession> {
 
 export async function assertManagerOrThrow(): Promise<AdminSession> {
   const session = await assertAdminOrThrow();
-  if (session.panelRole !== "manager") {
+  if (!session.canSwitchMode && session.panelRole !== "manager") {
     throw new Error("Bu işlem yalnızca Yönetici Berber yetkisiyle yapılabilir.");
+  }
+  return session;
+}
+
+export async function assertKasaOrManagerOrThrow(): Promise<AdminSession> {
+  const session = await assertAdminOrThrow();
+  if (
+    !session.canSwitchMode &&
+    session.panelRole !== "manager" &&
+    session.panelRole !== "kasa"
+  ) {
+    throw new Error(
+      "Bu işlem yalnızca Kasa veya Yönetici Berber yetkisiyle yapılabilir."
+    );
   }
   return session;
 }

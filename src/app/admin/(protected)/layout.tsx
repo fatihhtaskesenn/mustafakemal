@@ -20,6 +20,8 @@ export default async function AdminProtectedLayout({
         userEmail={session.user.email}
         panelRole={session.panelRole}
         displayName={session.displayName}
+        canSwitchMode={session.canSwitchMode}
+        managerMode={session.managerMode}
       />
       <main className="flex-1 p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 max-w-7xl w-full mx-auto">
         <AdminAppointmentNotifier />

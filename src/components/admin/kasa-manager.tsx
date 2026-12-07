@@ -12,6 +12,7 @@ import {
   Plus,
   Trash2,
   Users,
+  BookOpen,
 } from "lucide-react";
 import type {
   Appointment,
@@ -31,7 +32,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils/cn";
 
-type PeriodFilter = "today" | "week" | "month" | "all";
+type PeriodFilter = "today" | "week" | "month" | "year" | "all" | "custom";
 
 const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   cash: "Nakit",
@@ -60,8 +61,14 @@ export function KasaManager({
   const router = useRouter();
   const { toast } = useToast();
   const isManager = panelRole === "manager";
+  const isKasa = panelRole === "kasa";
+  const canSeeAllBarbers = isManager || isKasa;
+  const canEditKasa = isManager || isKasa;
 
   const [period, setPeriod] = useState<PeriodFilter>("today");
+  const [customStart, setCustomStart] = useState<string>(todayStr);
+  const [customEnd, setCustomEnd] = useState<string>(todayStr);
+  const effectivePeriod: PeriodFilter = isKasa ? "today" : period;
   const [showAddForm, setShowAddForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<KasaEntry | null>(null);
@@ -75,11 +82,20 @@ export function KasaManager({
 
   const weekStartStr = useMemo(() => addDaysToDateString(todayStr, -6), [todayStr]);
   const monthPrefix = todayStr.slice(0, 7); // YYYY-MM
+  const yearPrefix = todayStr.slice(0, 4); // YYYY
 
   const matchesPeriod = (dateStr: string) => {
-    if (period === "today") return dateStr === todayStr;
-    if (period === "week") return dateStr >= weekStartStr && dateStr <= todayStr;
-    if (period === "month") return dateStr.startsWith(monthPrefix);
+    if (effectivePeriod === "today") return dateStr === todayStr;
+    if (effectivePeriod === "week") return dateStr >= weekStartStr && dateStr <= todayStr;
+    if (effectivePeriod === "month") return dateStr.startsWith(monthPrefix);
+    if (effectivePeriod === "year") return dateStr.startsWith(yearPrefix);
+    if (effectivePeriod === "custom") {
+      const from = customStart || "0000-01-01";
+      const to = customEnd || "9999-12-31";
+      const minD = from <= to ? from : to;
+      const maxD = from <= to ? to : from;
+      return dateStr >= minD && dateStr <= maxD;
+    }
     return true;
   };
 
@@ -88,25 +104,26 @@ export function KasaManager({
     return appointments.filter((a) => {
       if (a.status !== "completed") return false;
       if (!matchesPeriod(a.appointment_date)) return false;
-      if (!isManager && currentBarberId) {
+      if (!canSeeAllBarbers && currentBarberId) {
         return a.barber_id === currentBarberId;
       }
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appointments, period, isManager, currentBarberId, todayStr]);
+  }, [appointments, effectivePeriod, customStart, customEnd, canSeeAllBarbers, currentBarberId, todayStr]);
 
   // Manual kasa entries filtered by role and period
   const filteredEntries = useMemo(() => {
     return kasaEntries.filter((e) => {
       if (!matchesPeriod(e.entry_date)) return false;
-      if (!isManager && currentBarberId) {
+      if (isKasa && e.type === "expense") return false;
+      if (!canSeeAllBarbers && currentBarberId) {
         return e.barber_id === currentBarberId && e.type === "income";
       }
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kasaEntries, period, isManager, currentBarberId, todayStr]);
+  }, [kasaEntries, effectivePeriod, customStart, customEnd, isKasa, canSeeAllBarbers, currentBarberId, todayStr]);
 
   // Totals
   const summary = useMemo(() => {
@@ -116,6 +133,7 @@ export function KasaManager({
     let cashTotal = 0;
     let cardTotal = 0;
     let transferTotal = 0;
+    let debtTotal = 0;
 
     for (const appt of completedAppointments) {
       const price = Number(appt.final_price ?? appt.service?.price ?? 0);
@@ -123,7 +141,8 @@ export function KasaManager({
       const pm = appt.payment_method ?? "cash";
       if (pm === "cash") cashTotal += price;
       else if (pm === "card") cardTotal += price;
-      else transferTotal += price;
+      else if (pm === "transfer") transferTotal += price;
+      else debtTotal += price;
     }
 
     for (const entry of filteredEntries) {
@@ -132,12 +151,13 @@ export function KasaManager({
         manualIncome += val;
         if (entry.payment_method === "cash") cashTotal += val;
         else if (entry.payment_method === "card") cardTotal += val;
-        else transferTotal += val;
-      } else {
+        else if (entry.payment_method === "transfer") transferTotal += val;
+        else debtTotal += val;
+      } else if (isManager) {
         totalExpense += val;
         if (entry.payment_method === "cash") cashTotal -= val;
         else if (entry.payment_method === "card") cardTotal -= val;
-        else transferTotal -= val;
+        else if (entry.payment_method === "transfer") transferTotal -= val;
       }
     }
 
@@ -153,8 +173,9 @@ export function KasaManager({
       cashTotal,
       cardTotal,
       transferTotal,
+      debtTotal,
     };
-  }, [completedAppointments, filteredEntries]);
+  }, [completedAppointments, filteredEntries, isManager]);
 
   // Per-barber breakdown
   const barberBreakdown = useMemo(() => {
@@ -173,7 +194,7 @@ export function KasaManager({
 
     // Seed active/all barbers
     for (const b of barbers) {
-      if (!isManager && b.id !== currentBarberId) continue;
+      if (!canSeeAllBarbers && b.id !== currentBarberId) continue;
       map.set(b.id, {
         id: b.id,
         name: b.name,
@@ -185,10 +206,10 @@ export function KasaManager({
       });
     }
 
-    if (isManager) {
+    if (canSeeAllBarbers) {
       map.set("__manager__", {
         id: "__manager__",
-        name: "Yönetici Berber / Genel",
+        name: "Genel Kasa",
         commissionRate: 100,
         count: 0,
         revenue: 0,
@@ -225,7 +246,7 @@ export function KasaManager({
     return Array.from(map.values()).filter(
       (r) => r.count > 0 || r.id !== "__manager__"
     );
-  }, [barbers, completedAppointments, filteredEntries, isManager, currentBarberId]);
+  }, [barbers, completedAppointments, filteredEntries, canSeeAllBarbers, currentBarberId]);
 
   const handleAddEntry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -303,51 +324,97 @@ export function KasaManager({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold text-ink">
-            {isManager ? "Kasa Paneli" : `Kasa — ${currentBarberName}`}
+            {isKasa
+              ? "Günlük Kasa"
+              : isManager
+                ? "Geçmiş Cirolar & Kasa"
+                : `Gün Sonu — ${currentBarberName}`}
           </h1>
           <p className="text-sm text-ink-secondary">
-            {isManager
-              ? "Tamamlanan randevular, berber primleri ve gelir-gider hareketleri."
-              : "Tamamladığınız işlemler ve prim kazancınızın özeti."}
+            {isKasa
+              ? `Bugün (${formatDateTr(todayStr)}) tüm berberlerin müşterileri ve günlük cirosu.`
+              : isManager
+                ? "Tüm geçmiş dönemler, berber ciroları, primler ve gelir-gider hareketleri."
+                : "Tamamladığınız işlemler ve günlük kazancınızın özeti."}
           </p>
         </div>
 
-        {isManager && (
-          <Button type="button" onClick={() => setShowAddForm((v) => !v)}>
+        {canEditKasa && (
+          <Button
+            type="button"
+            onClick={() => {
+              if (!isManager) setEntryType("income");
+              setShowAddForm((v) => !v);
+            }}
+          >
             <Plus className="h-4 w-4" />
-            Gelir / Gider Ekle
+            {isManager ? "Gelir / Gider Ekle" : "Ekstra Gelir Ekle"}
           </Button>
         )}
       </div>
 
-      {/* Period Filter */}
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            { key: "today", label: "Bugün" },
-            { key: "week", label: "Son 7 Gün" },
-            { key: "month", label: "Bu Ay" },
-            { key: "all", label: "Tümü" },
-          ] as Array<{ key: PeriodFilter; label: string }>
-        ).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setPeriod(tab.key)}
-            className={cn(
-              "rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer",
-              period === tab.key
-                ? "bg-brand text-white"
-                : "border border-border-subtle bg-surface text-ink-secondary hover:text-ink"
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* Period Filter + Custom Date / Range Picker (Manager & Barber; Kasa is strictly Today) */}
+      {!isKasa && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { key: "today", label: "Bugün" },
+                { key: "week", label: "Son 7 Gün" },
+                { key: "month", label: "Bu Ay" },
+                { key: "year", label: "Bu Yıl" },
+                { key: "all", label: "Tümü" },
+              ] as Array<{ key: PeriodFilter; label: string }>
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setPeriod(tab.key)}
+                className={cn(
+                  "rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer",
+                  period === tab.key
+                    ? "bg-brand text-white"
+                    : "border border-border-subtle bg-surface text-ink-secondary hover:text-ink"
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-      {/* Manual Kasa Entry Form (Manager Only) */}
-      {isManager && showAddForm && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface/80 px-3 py-1.5">
+            <span className="text-xs font-medium text-ink-muted">Tarih:</span>
+            <Input
+              type="date"
+              aria-label="Başlangıç tarihi"
+              value={customStart}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCustomStart(val);
+                if (!customEnd || customEnd < val) {
+                  setCustomEnd(val);
+                }
+                setPeriod("custom");
+              }}
+              className="h-8 w-auto text-xs"
+            />
+            <span className="text-xs text-ink-muted">–</span>
+            <Input
+              type="date"
+              aria-label="Bitiş tarihi"
+              value={customEnd}
+              onChange={(e) => {
+                setCustomEnd(e.target.value);
+                setPeriod("custom");
+              }}
+              className="h-8 w-auto text-xs"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Manual Kasa Entry Form */}
+      {canEditKasa && showAddForm && (
         <Card>
           <CardContent className="p-6">
             <form onSubmit={handleAddEntry} className="space-y-4">
@@ -365,34 +432,36 @@ export function KasaManager({
                 </Button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 max-w-xs">
-                <button
-                  type="button"
-                  onClick={() => setEntryType("income")}
-                  className={cn(
-                    "flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium cursor-pointer",
-                    entryType === "income"
-                      ? "border-[#2f7d4d] bg-[#eaf6ee] text-[#2f7d4d]"
-                      : "border-border-subtle bg-surface text-ink-secondary"
-                  )}
-                >
-                  <TrendingUp className="h-4 w-4" />
-                  Gelir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEntryType("expense")}
-                  className={cn(
-                    "flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium cursor-pointer",
-                    entryType === "expense"
-                      ? "border-[#a62b2b] bg-[#fbeaea] text-[#a62b2b]"
-                      : "border-border-subtle bg-surface text-ink-secondary"
-                  )}
-                >
-                  <TrendingDown className="h-4 w-4" />
-                  Gider
-                </button>
-              </div>
+              {isManager && (
+                <div className="grid grid-cols-2 gap-2 max-w-xs">
+                  <button
+                    type="button"
+                    onClick={() => setEntryType("income")}
+                    className={cn(
+                      "flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium cursor-pointer",
+                      entryType === "income"
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border-border-subtle bg-surface text-ink-secondary"
+                    )}
+                  >
+                    <TrendingUp className="h-4 w-4" />
+                    Gelir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEntryType("expense")}
+                    className={cn(
+                      "flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium cursor-pointer",
+                      entryType === "expense"
+                        ? "border-red-500/40 bg-red-500/15 text-red-300"
+                        : "border-border-subtle bg-surface text-ink-secondary"
+                    )}
+                  >
+                    <TrendingDown className="h-4 w-4" />
+                    Gider
+                  </button>
+                </div>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-1.5">
@@ -492,7 +561,7 @@ export function KasaManager({
         <Card>
           <CardContent className="p-5 space-y-1">
             <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
-              <span>{isManager ? "Toplam Gelir" : "Toplam Ciro"}</span>
+              <span>{canSeeAllBarbers ? "Toplam Gelir" : "Toplam Ciro"}</span>
               <TrendingUp className="h-4 w-4 text-[#2f7d4d]" />
             </div>
             <p className="font-display text-2xl font-bold text-ink">
@@ -509,9 +578,9 @@ export function KasaManager({
             <CardContent className="p-5 space-y-1">
               <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
                 <span>Toplam Gider</span>
-                <TrendingDown className="h-4 w-4 text-[#a62b2b]" />
+                <TrendingDown className="h-4 w-4 text-red-400" />
               </div>
-              <p className="font-display text-2xl font-bold text-[#a62b2b]">
+              <p className="font-display text-2xl font-bold text-red-400">
                 {formatPrice(summary.totalExpense)}
               </p>
               <p className="text-[11px] text-ink-muted">
@@ -525,18 +594,28 @@ export function KasaManager({
         <Card>
           <CardContent className="p-5 space-y-1">
             <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
-              <span>{isManager ? "Net Kasa" : "Tahmini Prim Payınız"}</span>
+              <span>
+                {isManager
+                  ? "Net Kasa"
+                  : isKasa
+                    ? "Bugünkü Kasa"
+                    : "Tahmini Prim Payınız"}
+              </span>
               <Wallet className="h-4 w-4 text-accent" />
             </div>
             <p className="font-display text-2xl font-bold text-ink">
               {isManager
                 ? formatPrice(summary.netKasa)
-                : formatPrice(barberBreakdown[0]?.barberShare ?? 0)}
+                : isKasa
+                  ? formatPrice(summary.totalIncome)
+                  : formatPrice(barberBreakdown[0]?.barberShare ?? 0)}
             </p>
             <p className="text-[11px] text-ink-muted">
               {isManager
                 ? "Gelir - Gider net bakiyesi"
-                : `Prim oranı: %${barberBreakdown[0]?.commissionRate ?? 50}`}
+                : isKasa
+                  ? "Bugünkü tüm berber toplamı"
+                  : `Prim oranı: %${barberBreakdown[0]?.commissionRate ?? 50}`}
             </p>
           </CardContent>
         </Card>
@@ -565,10 +644,18 @@ export function KasaManager({
               </div>
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-ink-secondary">
-                  <ArrowRightLeft className="h-3.5 w-3.5" /> Havale
+                  <ArrowRightLeft className="h-3.5 w-3.5 text-amber-400" /> IBAN
                 </span>
                 <span className="font-semibold text-ink">
                   {formatPrice(summary.transferTotal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-ink-secondary">
+                  <BookOpen className="h-3.5 w-3.5 text-red-400" /> Borç
+                </span>
+                <span className="font-semibold text-ink">
+                  {formatPrice(summary.debtTotal)}
                 </span>
               </div>
             </div>
@@ -582,7 +669,7 @@ export function KasaManager({
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-accent" />
             <h2 className="font-display text-lg font-semibold text-ink">
-              {isManager ? "Berber Bazlı Ciro & Prim Dağılımı" : "Kazanç Özeti"}
+              {canSeeAllBarbers ? "Berber Bazlı Ciro & Prim Dağılımı" : "Kazanç Özeti"}
             </h2>
           </div>
 
@@ -591,48 +678,92 @@ export function KasaManager({
               Seçili dönemde işlem bulunamadı.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border-subtle text-xs text-ink-muted">
-                    <th className="py-2.5 pr-4 font-medium">Berber</th>
-                    <th className="py-2.5 px-4 font-medium">İşlem</th>
-                    <th className="py-2.5 px-4 font-medium">Toplam Ciro</th>
-                    <th className="py-2.5 px-4 font-medium">Prim Oranı</th>
-                    <th className="py-2.5 px-4 font-medium">Berber Payı</th>
-                    {isManager && (
-                      <th className="py-2.5 pl-4 font-medium">Dükkan Payı</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {barberBreakdown.map((row) => (
-                    <tr key={row.id}>
-                      <td className="py-3 pr-4 font-medium text-ink">
-                        {row.name}
-                      </td>
-                      <td className="py-3 px-4 text-ink-secondary">
-                        {row.count}
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-ink">
+            <>
+              {/* Mobile Card Layout (No Horizontal Scrollbar) */}
+              <div className="grid gap-2.5 md:hidden">
+                {barberBreakdown.map((row) => (
+                  <div
+                    key={row.id}
+                    className="rounded-xl border border-border-subtle bg-muted/40 p-3.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-display text-sm font-bold text-ink truncate">
+                          {row.name}
+                        </p>
+                        <p className="text-[11px] text-ink-muted">
+                          {row.count} işlem • Prim %{row.commissionRate}
+                        </p>
+                      </div>
+                      <span className="font-display text-lg font-bold text-accent tabular-nums shrink-0">
                         {formatPrice(row.revenue)}
-                      </td>
-                      <td className="py-3 px-4 text-ink-secondary">
-                        %{row.commissionRate}
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-[#2f7d4d]">
-                        {formatPrice(row.barberShare)}
-                      </td>
-                      {isManager && (
-                        <td className="py-3 pl-4 font-semibold text-ink">
-                          {formatPrice(row.shopShare)}
-                        </td>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-border-subtle/60 pt-2 text-xs">
+                      <span className="text-ink-secondary">
+                        Berber Payı:{" "}
+                        <strong className="text-emerald-400">
+                          {formatPrice(row.barberShare)}
+                        </strong>
+                      </span>
+                      {canSeeAllBarbers && (
+                        <span className="text-ink-secondary">
+                          Dükkan:{" "}
+                          <strong className="text-ink">
+                            {formatPrice(row.shopShare)}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table Layout */}
+              <div className="hidden md:block">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border-subtle text-xs text-ink-muted">
+                      <th className="py-2.5 pr-4 font-medium">Berber</th>
+                      <th className="py-2.5 px-4 font-medium">İşlem</th>
+                      <th className="py-2.5 px-4 font-medium">Toplam Ciro</th>
+                      <th className="py-2.5 px-4 font-medium">Prim Oranı</th>
+                      <th className="py-2.5 px-4 font-medium">Berber Payı</th>
+                      {canSeeAllBarbers && (
+                        <th className="py-2.5 pl-4 font-medium">Dükkan Payı</th>
                       )}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle">
+                    {barberBreakdown.map((row) => (
+                      <tr key={row.id}>
+                        <td className="py-3 pr-4 font-medium text-ink">
+                          {row.name}
+                        </td>
+                        <td className="py-3 px-4 text-ink-secondary">
+                          {row.count}
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-ink">
+                          {formatPrice(row.revenue)}
+                        </td>
+                        <td className="py-3 px-4 text-ink-secondary">
+                          %{row.commissionRate}
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-emerald-400">
+                          {formatPrice(row.barberShare)}
+                        </td>
+                        {canSeeAllBarbers && (
+                          <td className="py-3 pl-4 font-semibold text-ink">
+                            {formatPrice(row.shopShare)}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -685,7 +816,7 @@ export function KasaManager({
                       {formatPrice(item.amount)}
                     </span>
 
-                    {isManager && item.rawEntry && (
+                    {canEditKasa && item.rawEntry && (
                       <Button
                         type="button"
                         size="sm"

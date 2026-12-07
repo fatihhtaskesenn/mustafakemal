@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getDevAppointments, getDevBarbers } from "@/lib/data/dev-store";
@@ -9,6 +10,9 @@ import type { Appointment, Barber } from "@/types/database";
 
 export default async function AdminAppointmentsPage() {
   const session = await requireAdmin();
+  if (session.panelRole === "kasa") {
+    redirect("/admin/kasa");
+  }
   const supabase = await createClient();
   const [{ settings }, services] = await Promise.all([
     getBusinessSettings(),

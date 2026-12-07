@@ -1,6 +1,6 @@
 export type UserRole = "user" | "admin";
 
-export type PanelRole = "manager" | "barber";
+export type PanelRole = "manager" | "barber" | "kasa";
 
 export type PaymentMethod = "cash" | "card" | "transfer" | "debt";
 
