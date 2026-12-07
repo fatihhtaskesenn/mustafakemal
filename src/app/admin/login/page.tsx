@@ -25,7 +25,7 @@ export default function AdminLoginPage() {
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [authTarget, setAuthTarget] = useState<{
-    loginType: "manager" | "barber";
+    loginType: "manager" | "barber" | "kasa";
     barberId: string;
     title: string;
     subtitle: string;
@@ -41,7 +41,7 @@ export default function AdminLoginPage() {
   }, []);
 
   const openPasswordPrompt = (target: {
-    loginType: "manager" | "barber";
+    loginType: "manager" | "barber" | "kasa";
     barberId: string;
     title: string;
     subtitle: string;
@@ -62,7 +62,9 @@ export default function AdminLoginPage() {
       return;
     }
     const key =
-      authTarget.loginType === "manager" ? "manager" : authTarget.barberId;
+      authTarget.loginType === "barber"
+        ? authTarget.barberId
+        : authTarget.loginType;
     setModalError(null);
     setLoadingId(key);
     const res = await loginAdminAction({
@@ -75,25 +77,9 @@ export default function AdminLoginPage() {
       setModalError(res.message);
       return;
     }
-    router.push("/admin/randevular");
-    router.refresh();
-  };
-
-  const handleKasaLogin = async () => {
-    if (loadingId) return;
-    setServerError(null);
-    setLoadingId("kasa");
-    const res = await loginAdminAction({
-      login_type: "kasa",
-      barber_id: "",
-      password: "",
-    });
-    if (!res.success) {
-      setLoadingId(null);
-      setServerError(res.message);
-      return;
-    }
-    router.push("/admin/kasa");
+    router.push(
+      authTarget.loginType === "kasa" ? "/admin/kasa" : "/admin/randevular"
+    );
     router.refresh();
   };
 
@@ -237,7 +223,14 @@ export default function AdminLoginPage() {
         <button
           type="button"
           disabled={Boolean(loadingId)}
-          onClick={handleKasaLogin}
+          onClick={() =>
+            openPasswordPrompt({
+              loginType: "kasa",
+              barberId: "",
+              title: "Kasa Paneli",
+              subtitle: "Kasa Giriş Şifresi",
+            })
+          }
           className={cn(
             "flex w-full items-center justify-between rounded-2xl border border-[#d8a74a]/30 bg-[#181316]/95 px-5 py-4 transition-all cursor-pointer",
             "hover:border-[#d8a74a]/75 hover:bg-[#21191d] hover:shadow-[0_10px_30px_rgba(216,167,74,0.14)] active:scale-[0.98]",

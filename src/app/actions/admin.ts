@@ -144,6 +144,14 @@ export async function loginAdminAction(payload: {
   }
 
   if (parsed.data.login_type === "kasa") {
+    const expectedKasaPassword = process.env.KASA_PASSWORD || "kasa.27";
+    const enteredKasaPassword = (parsed.data.password || "").trim();
+    if (
+      !enteredKasaPassword ||
+      !verifySecretMatch(enteredKasaPassword, expectedKasaPassword)
+    ) {
+      return { success: false, message: "Kasa şifresi hatalı." };
+    }
     setSignedSessionCookie(cookieStore, {
       panelRole: "kasa",
       barberId: null,
