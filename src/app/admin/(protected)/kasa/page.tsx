@@ -8,7 +8,12 @@ import {
 import { getBusinessSettings } from "@/lib/data/public";
 import { getTodayInTimezone } from "@/lib/utils/format";
 import { KasaManager } from "@/components/admin/kasa-manager";
-import type { Appointment, Barber, KasaEntry } from "@/types/database";
+import {
+  isDeletedBarberTitle,
+  type Appointment,
+  type Barber,
+  type KasaEntry,
+} from "@/types/database";
 
 export default async function AdminKasaPage() {
   const session = await requireAdmin();
@@ -33,11 +38,15 @@ export default async function AdminKasaPage() {
         .order("entry_date", { ascending: false }),
     ]);
 
-    barbers = (barbersRes.data ?? []) as Barber[];
-    const barberMap = new Map(barbers.map((b) => [b.id, b.name]));
+    barbers = ((barbersRes.data ?? []) as Barber[]).map((b) => ({
+      ...b,
+      is_deleted: isDeletedBarberTitle(b.title),
+    }));
+    const barberMap = new Map(barbers.map((b) => [b.id, b]));
 
     appointments = ((apptsRes.data ?? []) as Appointment[]).map((a) => {
-      const mappedName = a.barber_id ? barberMap.get(a.barber_id) ?? null : null;
+      const matchedBarber = a.barber_id ? barberMap.get(a.barber_id) : undefined;
+      const mappedName = matchedBarber?.name ?? null;
       const noteMatch =
         !mappedName && a.admin_note
           ? a.admin_note.match(/^(.+?)\s+tarafından\s+(?:eklendi|tamamlandı)/i)
@@ -45,12 +54,17 @@ export default async function AdminKasaPage() {
       return {
         ...a,
         barber_name: mappedName ?? (noteMatch ? noteMatch[1].trim() : null),
+        barber_deleted: matchedBarber?.is_deleted ?? false,
       };
     });
-    kasaEntries = ((kasaRes.data ?? []) as KasaEntry[]).map((k) => ({
-      ...k,
-      barber_name: k.barber_id ? barberMap.get(k.barber_id) ?? null : null,
-    }));
+    kasaEntries = ((kasaRes.data ?? []) as KasaEntry[]).map((k) => {
+      const matchedBarber = k.barber_id ? barberMap.get(k.barber_id) : undefined;
+      return {
+        ...k,
+        barber_name: matchedBarber?.name ?? null,
+        barber_deleted: matchedBarber?.is_deleted ?? false,
+      };
+    });
   } else {
     appointments = getDevAppointments();
     barbers = getDevBarbers();

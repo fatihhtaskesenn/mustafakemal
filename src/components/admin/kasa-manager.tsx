@@ -195,6 +195,7 @@ export function KasaManager({
       {
         id: string;
         name: string;
+        isDeleted: boolean;
         count: number;
         revenue: number;
       }
@@ -206,6 +207,7 @@ export function KasaManager({
       map.set(b.id, {
         id: b.id,
         name: b.name,
+        isDeleted: Boolean(b.is_deleted || b.title === "__DELETED__"),
         count: 0,
         revenue: 0,
       });
@@ -215,6 +217,7 @@ export function KasaManager({
       map.set("__manager__", {
         id: "__manager__",
         name: "Genel Kasa",
+        isDeleted: false,
         count: 0,
         revenue: 0,
       });
@@ -240,7 +243,8 @@ export function KasaManager({
     }
 
     return Array.from(map.values()).filter(
-      (r) => r.count > 0 || r.id !== "__manager__"
+      (r) =>
+        r.count > 0 || (r.id !== "__manager__" && !r.isDeleted)
     );
   }, [barbers, completedAppointments, filteredEntries, canSeeAllBarbers, currentBarberId]);
 
@@ -292,6 +296,7 @@ export function KasaManager({
       date: a.appointment_date,
       title: `${a.service?.name ?? "Hizmet"} — ${a.customer_name}`,
       barberName: a.barber_name || "Yönetici Berber",
+      barberDeleted: Boolean(a.barber_deleted),
       paymentMethod: (a.payment_method ?? "cash") as PaymentMethod,
       amount: Number(a.final_price ?? a.service?.price ?? 0),
       type: "income" as KasaEntryType,
@@ -304,6 +309,7 @@ export function KasaManager({
       date: e.entry_date,
       title: e.description,
       barberName: e.barber_name || "Genel Kasa",
+      barberDeleted: Boolean(e.barber_deleted),
       paymentMethod: e.payment_method,
       amount: Number(e.amount),
       type: e.type,
@@ -705,11 +711,15 @@ export function KasaManager({
                     className="flex h-11 w-full rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm text-ink"
                   >
                     <option value="">Genel Kasa</option>
-                    {barbers.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
+                    {barbers
+                      .filter(
+                        (b) => !b.is_deleted && b.title !== "__DELETED__"
+                      )
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>
@@ -867,7 +877,18 @@ export function KasaManager({
                   >
                     <div className="min-w-0">
                       <p className="font-display text-sm font-bold text-ink truncate">
-                        {row.name}
+                        <span
+                          className={cn(
+                            row.isDeleted && "line-through opacity-65"
+                          )}
+                        >
+                          {row.name}
+                        </span>
+                        {row.isDeleted && (
+                          <span className="ml-1.5 text-[10px] font-semibold uppercase text-red-400">
+                            (Silindi)
+                          </span>
+                        )}
                       </p>
                       <p className="text-[11px] text-ink-muted">
                         {row.count} işlem
@@ -896,7 +917,18 @@ export function KasaManager({
                     {barberBreakdown.map((row) => (
                       <tr key={row.id}>
                         <td className="py-3 pr-4 font-medium text-ink">
-                          {row.name}
+                          <span
+                            className={cn(
+                              row.isDeleted && "line-through opacity-65"
+                            )}
+                          >
+                            {row.name}
+                          </span>
+                          {row.isDeleted && (
+                            <span className="ml-1.5 text-[10px] font-semibold uppercase text-red-400">
+                              (Silindi)
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-ink-secondary">
                           {row.count}
@@ -944,7 +976,15 @@ export function KasaManager({
                       </span>
                     </div>
                     <p className="text-xs text-ink-muted">
-                      {formatDateTr(item.date)} • {item.barberName} •{" "}
+                      {formatDateTr(item.date)} •{" "}
+                      <span
+                        className={cn(
+                          item.barberDeleted && "line-through opacity-75"
+                        )}
+                      >
+                        {item.barberName}
+                      </span>
+                      {item.barberDeleted ? " (Silindi)" : ""} •{" "}
                       {PAYMENT_LABELS[item.paymentMethod]}
                     </p>
                   </div>

@@ -214,9 +214,28 @@ export function AppointmentsManager({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-1.5">
             {appt.barber_name ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent truncate">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold truncate",
+                  appt.barber_deleted
+                    ? "border-red-500/30 bg-red-500/10 text-red-300"
+                    : "border-accent/35 bg-accent-soft text-accent"
+                )}
+              >
                 <User className="h-3 w-3 shrink-0" />
-                <span className="truncate">{appt.barber_name}</span>
+                <span
+                  className={cn(
+                    "truncate",
+                    appt.barber_deleted && "line-through opacity-80"
+                  )}
+                >
+                  {appt.barber_name}
+                </span>
+                {appt.barber_deleted && (
+                  <span className="text-[9px] uppercase opacity-80 shrink-0">
+                    (Silindi)
+                  </span>
+                )}
               </span>
             ) : (
               <span className="text-[11px] font-medium text-ink-muted">
@@ -305,9 +324,27 @@ export function AppointmentsManager({
             </span>
 
             {appt.barber_name && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                  appt.barber_deleted
+                    ? "border-red-500/30 bg-red-500/10 text-red-300"
+                    : "border-accent/30 bg-accent-soft text-accent"
+                )}
+              >
                 <User className="h-3 w-3" />
-                {appt.barber_name}
+                <span
+                  className={cn(
+                    appt.barber_deleted && "line-through opacity-80"
+                  )}
+                >
+                  {appt.barber_name}
+                </span>
+                {appt.barber_deleted && (
+                  <span className="text-[9px] uppercase opacity-80">
+                    (Silindi)
+                  </span>
+                )}
               </span>
             )}
 

@@ -6,7 +6,11 @@ import { getActiveServices, getBusinessSettings } from "@/lib/data/public";
 import { getTodayInTimezone } from "@/lib/utils/format";
 import { AppointmentsManager } from "@/components/admin/appointments-manager";
 import { BarberAgenda } from "@/components/admin/barber-agenda";
-import type { Appointment, Barber } from "@/types/database";
+import {
+  isDeletedBarberTitle,
+  type Appointment,
+  type Barber,
+} from "@/types/database";
 
 export default async function AdminAppointmentsPage() {
   const session = await requireAdmin();
@@ -37,10 +41,13 @@ export default async function AdminAppointmentsPage() {
     ]);
 
     const allBarbers = (barbersRes.data ?? []) as Barber[];
-    barbers = allBarbers.filter((b) => b.is_active);
-    const barberMap = new Map(allBarbers.map((b) => [b.id, b.name]));
+    barbers = allBarbers.filter(
+      (b) => b.is_active && !isDeletedBarberTitle(b.title)
+    );
+    const barberMap = new Map(allBarbers.map((b) => [b.id, b]));
     appointments = ((apptsRes.data ?? []) as Appointment[]).map((a) => {
-      const mappedName = a.barber_id ? barberMap.get(a.barber_id) ?? null : null;
+      const matchedBarber = a.barber_id ? barberMap.get(a.barber_id) : undefined;
+      const mappedName = matchedBarber?.name ?? null;
       const noteMatch =
         !mappedName && a.admin_note
           ? a.admin_note.match(/^(.+?)\s+tarafından\s+(?:eklendi|tamamlandı)/i)
@@ -48,6 +55,9 @@ export default async function AdminAppointmentsPage() {
       return {
         ...a,
         barber_name: mappedName ?? (noteMatch ? noteMatch[1].trim() : null),
+        barber_deleted: matchedBarber
+          ? isDeletedBarberTitle(matchedBarber.title)
+          : false,
       };
     });
   } else {

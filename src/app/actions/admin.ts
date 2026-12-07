@@ -37,11 +37,12 @@ import {
   specialClosedDateSchema,
 } from "@/lib/validations/schemas";
 import { minutesToTime, timeToMinutes } from "@/lib/utils/format";
-import type {
-  AppointmentStatus,
-  KasaEntryType,
-  PaymentMethod,
-  WorkingHours,
+import {
+  DELETED_BARBER_TITLE,
+  type AppointmentStatus,
+  type KasaEntryType,
+  type PaymentMethod,
+  type WorkingHours,
 } from "@/types/database";
 
 export interface AdminActionResult {
@@ -953,23 +954,63 @@ export async function deleteBarberAction(id: string): Promise<AdminActionResult>
     return { success: true, message: "Berber silindi." };
   }
 
-  const { data, error } = await supabase
-    .from("barbers")
-    .delete()
-    .eq("id", id)
-    .select("id");
-  if (error) {
-    return { success: false, message: "Berber silinemedi." };
-  }
-  if (!data || data.length === 0) {
-    return { success: false, message: "Berber bulunamadı veya silinemedi." };
+  const [apptCheck, kasaCheck] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select("id")
+      .eq("barber_id", id)
+      .limit(1),
+    supabase
+      .from("kasa_entries")
+      .select("id")
+      .eq("barber_id", id)
+      .limit(1),
+  ]);
+
+  const hasHistory =
+    (apptCheck.data && apptCheck.data.length > 0) ||
+    (kasaCheck.data && kasaCheck.data.length > 0);
+
+  if (hasHistory) {
+    const { data, error } = await supabase
+      .from("barbers")
+      .update({
+        is_active: false,
+        title: DELETED_BARBER_TITLE,
+        pin: `deleted-${crypto.randomUUID().slice(0, 8)}`,
+      })
+      .eq("id", id)
+      .select("id");
+    if (error) {
+      return { success: false, message: "Berber silinemedi." };
+    }
+    if (!data || data.length === 0) {
+      return { success: false, message: "Berber bulunamadı veya silinemedi." };
+    }
+  } else {
+    const { data, error } = await supabase
+      .from("barbers")
+      .delete()
+      .eq("id", id)
+      .select("id");
+    if (error) {
+      return { success: false, message: "Berber silinemedi." };
+    }
+    if (!data || data.length === 0) {
+      return { success: false, message: "Berber bulunamadı veya silinemedi." };
+    }
   }
 
   revalidatePath("/admin/berberler");
   revalidatePath("/admin/randevular");
   revalidatePath("/admin/kasa");
   revalidatePath("/admin/login");
-  return { success: true, message: "Berber silindi." };
+  return {
+    success: true,
+    message: hasHistory
+      ? "Berber silindi (geçmiş kasa ve randevu kayıtları korundu)."
+      : "Berber silindi.",
+  };
 }
 
 // --- Kasa Paneli İşlemleri (Yönetici Berber) ---

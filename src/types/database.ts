@@ -56,12 +56,19 @@ export interface Service {
   updated_at: string;
 }
 
+export const DELETED_BARBER_TITLE = "__DELETED__";
+
+export function isDeletedBarberTitle(title?: string | null): boolean {
+  return typeof title === "string" && title.startsWith(DELETED_BARBER_TITLE);
+}
+
 export interface Barber {
   id: string;
   name: string;
   title: string;
   pin: string;
   is_active: boolean;
+  is_deleted?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -75,6 +82,7 @@ export interface KasaEntry {
   entry_date: string; // YYYY-MM-DD
   barber_id: string | null;
   barber_name?: string | null;
+  barber_deleted?: boolean;
   appointment_id?: string | null;
   created_by: string;
   created_at: string;
@@ -85,6 +93,7 @@ export interface Appointment {
   service_id: string;
   barber_id?: string | null;
   barber_name?: string | null;
+  barber_deleted?: boolean;
   payment_method?: PaymentMethod | null;
   final_price?: number | null;
   customer_name: string;

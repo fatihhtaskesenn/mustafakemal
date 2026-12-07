@@ -447,8 +447,26 @@ export function upsertDevBarber(params: {
 
 export function deleteDevBarber(id: string): boolean {
   const items = ensureBarbersStore();
+  const target = items.find((b) => b.id === id);
+  if (!target) return false;
+  const hasHistory =
+    ensureStore().some((a) => a.barber_id === id) ||
+    ensureKasaStore().some((k) => k.barber_id === id);
+  if (hasHistory) {
+    const updated = items.map((b) =>
+      b.id === id
+        ? {
+            ...b,
+            is_active: false,
+            title: "__DELETED__",
+            pin: `deleted-${Date.now()}`,
+          }
+        : b
+    );
+    writeBarbersStore(updated);
+    return true;
+  }
   const next = items.filter((b) => b.id !== id);
-  if (next.length === items.length) return false;
   writeBarbersStore(next);
   return true;
 }
