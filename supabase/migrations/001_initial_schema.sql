@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS public.business_settings (
   description TEXT NOT NULL DEFAULT 'Kişiye özel saç ve sakal tasarımı, sıcak havlu bakımı ve sakin atmosferiyle modern erkek berberi.',
   about_title TEXT NOT NULL DEFAULT 'Ustalıkla Şekillenen Tarz',
   about_content TEXT NOT NULL DEFAULT 'Yılların deneyimini modern kesim teknikleriyle birleştiriyoruz. Her misafirimize yüz şekline ve saç yapısına uygun, özenli ve hijyenik bir bakım deneyimi sunuyoruz.',
-  hero_title TEXT NOT NULL DEFAULT 'Modern Erkek Bakımında Zamansız Ustalık',
+  hero_title TEXT NOT NULL DEFAULT 'Senin tarzın, bizim ustalığımız',
   hero_subtitle TEXT NOT NULL DEFAULT 'Saç kesimi, sakal tasarımı ve geleneksel sıcak havlu ritüeli için saniyeler içinde online randevunuzu oluşturun.',
   hero_image_path TEXT,
   logo_path TEXT,

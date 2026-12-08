@@ -9,7 +9,7 @@ export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
   about_title: "Ustalıkla Şekillenen Zamansız Tarz",
   about_content:
     "Yılların deneyimini modern kesim teknikleriyle birleştiriyoruz. Her misafirimize yüz şekline ve saç yapısına uygun, özenli ve hijyenik bir bakım deneyimi sunuyoruz. Acele etmeden, her detaya hak ettiği özeni göstererek çalışıyoruz.",
-  hero_title: "Modern Erkek Bakımında Zamansız Ustalık",
+  hero_title: "Senin tarzın, bizim ustalığımız",
   hero_subtitle:
     "Saç kesimi, sakal tasarımı ve geleneksel sıcak havlu ritüeli için saniyeler içinde online randevunuzu oluşturun.",
   hero_image_path: null,
