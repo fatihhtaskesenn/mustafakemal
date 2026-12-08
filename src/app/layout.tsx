@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Urbanist } from "next/font/google";
+import { Dancing_Script, Plus_Jakarta_Sans, Urbanist } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/toast";
 
@@ -13,6 +13,13 @@ const displayFont = Urbanist({
   subsets: ["latin", "latin-ext"],
   weight: ["500", "600", "700"],
   variable: "--font-serif-display",
+  display: "swap",
+});
+
+const scriptFont = Dancing_Script({
+  subsets: ["latin", "latin-ext"],
+  weight: ["600", "700"],
+  variable: "--font-script-handwriting",
   display: "swap",
 });
 
@@ -64,7 +71,7 @@ export default function RootLayout({
   return (
     <html
       lang="tr"
-      className={`${plusJakarta.variable} ${displayFont.variable} h-full antialiased`}
+      className={`${plusJakarta.variable} ${displayFont.variable} ${scriptFont.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-canvas text-ink">
         <ToastProvider>{children}</ToastProvider>
