@@ -6,6 +6,7 @@ import { getActiveServices, getBusinessSettings } from "@/lib/data/public";
 import { getTodayInTimezone } from "@/lib/utils/format";
 import { AppointmentsManager } from "@/components/admin/appointments-manager";
 import { BarberAgenda } from "@/components/admin/barber-agenda";
+import { ManagerRandevularView } from "@/components/admin/manager-randevular-view";
 import {
   isDeletedBarberTitle,
   type Appointment,
@@ -65,14 +66,28 @@ export default async function AdminAppointmentsPage() {
     appointments = getDevAppointments();
   }
 
+  if (session.canSwitchMode) {
+    const barberAppointments = appointments.filter(
+      (a) => !a.barber_id || a.barber_id === "barber-mustafa-kemal"
+    );
+    return (
+      <ManagerRandevularView
+        allAppointments={appointments}
+        barberAppointments={barberAppointments}
+        services={services}
+        barbers={barbers}
+        todayStr={todayStr}
+        workingHours={settings.working_hours}
+        slotIntervalMinutes={settings.slot_interval_minutes}
+        barberName={session.displayName}
+      />
+    );
+  }
+
   // Each barber sees strictly their own manual calendar; Sistem (manager) sees all
   const visibleAppointments =
     session.panelRole === "barber" && session.barberId
-      ? session.canSwitchMode
-        ? appointments.filter(
-            (a) => !a.barber_id || a.barber_id === session.barberId
-          )
-        : appointments.filter((a) => a.barber_id === session.barberId)
+      ? appointments.filter((a) => a.barber_id === session.barberId)
       : appointments;
 
   if (session.panelRole === "barber") {

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import React, { createContext, useCallback, useContext, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils/cn";
+import type { ManagerMode } from "@/lib/auth/admin";
 
 export type AdminTheme = "dark" | "light";
 
@@ -20,6 +21,22 @@ const AdminThemeContext = createContext<AdminThemeContextValue>({
 
 export function useAdminTheme() {
   return useContext(AdminThemeContext);
+}
+
+interface ManagerModeContextValue {
+  activeMode: ManagerMode;
+  setActiveMode: (mode: ManagerMode) => void;
+  canSwitchMode: boolean;
+}
+
+const ManagerModeContext = createContext<ManagerModeContextValue>({
+  activeMode: "management",
+  setActiveMode: () => {},
+  canSwitchMode: false,
+});
+
+export function useManagerMode() {
+  return useContext(ManagerModeContext);
 }
 
 function subscribeTheme(callback: () => void) {
@@ -46,14 +63,19 @@ function getServerSnapshot(): AdminTheme {
 
 export function AdminThemeProvider({
   children,
+  initialManagerMode = "management",
+  canSwitchMode = false,
 }: {
   children: React.ReactNode;
+  initialManagerMode?: ManagerMode;
+  canSwitchMode?: boolean;
 }) {
   const theme = useSyncExternalStore(
     subscribeTheme,
     getThemeSnapshot,
     getServerSnapshot
   );
+  const [activeMode, setActiveMode] = useState<ManagerMode>(initialManagerMode);
 
   const toggleTheme = useCallback(() => {
     const next: AdminTheme = getThemeSnapshot() === "dark" ? "light" : "dark";
@@ -67,14 +89,18 @@ export function AdminThemeProvider({
 
   return (
     <AdminThemeContext.Provider value={{ theme, toggleTheme }}>
-      <div
-        className={cn(
-          "min-h-screen flex flex-col transition-colors duration-200",
-          theme === "light" ? "admin-light" : "bg-transparent"
-        )}
+      <ManagerModeContext.Provider
+        value={{ activeMode, setActiveMode, canSwitchMode }}
       >
-        {children}
-      </div>
+        <div
+          className={cn(
+            "min-h-screen flex flex-col transition-colors duration-200",
+            theme === "light" ? "admin-light" : "bg-transparent"
+          )}
+        >
+          {children}
+        </div>
+      </ManagerModeContext.Provider>
     </AdminThemeContext.Provider>
   );
 }

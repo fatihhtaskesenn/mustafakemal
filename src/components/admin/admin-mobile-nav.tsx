@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { useManagerMode } from "./admin-theme";
 import type { PanelRole } from "@/types/database";
 
 const MANAGER_DOCK_TABS = [
@@ -49,11 +50,17 @@ export function AdminMobileBottomNav({
 }) {
   const pathname = usePathname();
   const [siteOpen, setSiteOpen] = useState(false);
+  const { activeMode, canSwitchMode } = useManagerMode();
+  const effectiveRole: PanelRole = canSwitchMode
+    ? activeMode === "barber"
+      ? "barber"
+      : "manager"
+    : panelRole;
 
   const isSiteActive = SITE_SUB_TABS.some((t) => pathname.startsWith(t.href));
 
-  if (panelRole !== "manager") {
-    const tabs = panelRole === "kasa" ? KASA_DOCK_TABS : BARBER_DOCK_TABS;
+  if (effectiveRole !== "manager") {
+    const tabs = effectiveRole === "kasa" ? KASA_DOCK_TABS : BARBER_DOCK_TABS;
     return (
       <nav
         aria-label="Admin mobil alt menü"
@@ -62,7 +69,7 @@ export function AdminMobileBottomNav({
         <div
           className={cn(
             "grid items-center gap-1",
-            panelRole === "kasa" ? "grid-cols-1" : "grid-cols-3"
+            effectiveRole === "kasa" ? "grid-cols-1" : "grid-cols-3"
           )}
         >
           {tabs.map((tab) => {

@@ -15,7 +15,10 @@ export default async function AdminProtectedLayout({
   const session = await requireAdmin();
 
   return (
-    <AdminThemeProvider>
+    <AdminThemeProvider
+      initialManagerMode={session.managerMode}
+      canSwitchMode={session.canSwitchMode}
+    >
       <AdminSidebar
         userEmail={session.user.email}
         panelRole={session.panelRole}

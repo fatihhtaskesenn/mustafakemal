@@ -45,6 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils/cn";
+import { useManagerMode } from "./admin-theme";
 
 type PeriodFilter = "today" | "week" | "month" | "year" | "all" | "custom";
 
@@ -74,8 +75,18 @@ export function KasaManager({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const isManager = panelRole === "manager";
-  const isKasa = panelRole === "kasa";
+  const { activeMode, canSwitchMode } = useManagerMode();
+  const effectiveRole: PanelRole = canSwitchMode
+    ? activeMode === "barber"
+      ? "barber"
+      : "manager"
+    : panelRole;
+  const isManager = effectiveRole === "manager";
+  const isKasa = effectiveRole === "kasa";
+  const effectiveBarberId =
+    effectiveRole === "barber" && canSwitchMode
+      ? "barber-mustafa-kemal"
+      : currentBarberId;
   const canSeeAllBarbers = isManager || isKasa;
   const canEditKasa = isManager || isKasa;
 
@@ -169,35 +180,35 @@ export function KasaManager({
     return appointments.filter((a) => {
       if (a.status !== "completed") return false;
       if (!matchesPeriod(a.appointment_date)) return false;
-      if (!canSeeAllBarbers && currentBarberId) {
-        if (currentBarberId === "barber-mustafa-kemal") {
-          return !a.barber_id || a.barber_id === currentBarberId;
+      if (!canSeeAllBarbers && effectiveBarberId) {
+        if (effectiveBarberId === "barber-mustafa-kemal") {
+          return !a.barber_id || a.barber_id === effectiveBarberId;
         }
-        return a.barber_id === currentBarberId;
+        return a.barber_id === effectiveBarberId;
       }
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appointments, effectivePeriod, customStart, customEnd, canSeeAllBarbers, currentBarberId, todayStr]);
+  }, [appointments, effectivePeriod, customStart, customEnd, canSeeAllBarbers, effectiveBarberId, todayStr]);
 
   // Manual kasa entries filtered by role and period
   const filteredEntries = useMemo(() => {
     return kasaEntries.filter((e) => {
       if (!matchesPeriod(e.entry_date)) return false;
       if (isKasa && e.type === "expense") return false;
-      if (!canSeeAllBarbers && currentBarberId) {
-        if (currentBarberId === "barber-mustafa-kemal") {
+      if (!canSeeAllBarbers && effectiveBarberId) {
+        if (effectiveBarberId === "barber-mustafa-kemal") {
           return (
-            (!e.barber_id || e.barber_id === currentBarberId) &&
+            (!e.barber_id || e.barber_id === effectiveBarberId) &&
             e.type === "income"
           );
         }
-        return e.barber_id === currentBarberId && e.type === "income";
+        return e.barber_id === effectiveBarberId && e.type === "income";
       }
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kasaEntries, effectivePeriod, customStart, customEnd, isKasa, canSeeAllBarbers, currentBarberId, todayStr]);
+  }, [kasaEntries, effectivePeriod, customStart, customEnd, isKasa, canSeeAllBarbers, effectiveBarberId, todayStr]);
 
   // Totals
   const summary = useMemo(() => {
@@ -266,7 +277,7 @@ export function KasaManager({
 
     // Seed active/all barbers
     for (const b of barbers) {
-      if (!canSeeAllBarbers && b.id !== currentBarberId) continue;
+      if (!canSeeAllBarbers && b.id !== effectiveBarberId) continue;
       map.set(b.id, {
         id: b.id,
         name: b.name,
@@ -309,7 +320,7 @@ export function KasaManager({
       (r) =>
         r.count > 0 || (r.id !== "__manager__" && !r.isDeleted)
     );
-  }, [barbers, completedAppointments, filteredEntries, canSeeAllBarbers, currentBarberId]);
+  }, [barbers, completedAppointments, filteredEntries, canSeeAllBarbers, effectiveBarberId]);
 
   const handleAddEntry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -385,7 +396,7 @@ export function KasaManager({
   }, [completedAppointments, filteredEntries]);
 
   // Dedicated mobile-first Gün Sonu view for Barbers
-  if (panelRole === "barber") {
+  if (effectiveRole === "barber") {
     return (
       <div className="mx-auto max-w-xl space-y-4">
         <div className="flex items-center justify-between gap-2">

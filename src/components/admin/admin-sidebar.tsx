@@ -24,7 +24,7 @@ import {
   logoutAdminAction,
   switchManagerModeAction,
 } from "@/app/actions/admin";
-import { useAdminTheme } from "@/components/admin/admin-theme";
+import { useAdminTheme, useManagerMode } from "@/components/admin/admin-theme";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/button";
 import type { PanelRole } from "@/types/database";
@@ -69,17 +69,10 @@ export function AdminSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useAdminTheme();
+  const { activeMode, setActiveMode } = useManagerMode();
   const [switching, setSwitching] = useState(false);
-  const [optimisticMode, setOptimisticMode] = useState<ManagerMode | null>(
-    null
-  );
-  const activeMode = optimisticMode ?? managerMode;
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const siteMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setOptimisticMode(null);
-  }, [managerMode]);
 
   useEffect(() => {
     if (!siteMenuOpen) return;
@@ -97,34 +90,33 @@ export function AdminSidebar({
 
   const handleModeSwitch = async (nextMode: ManagerMode) => {
     if (switching || activeMode === nextMode) return;
-    setSwitching(true);
-    setOptimisticMode(nextMode);
-    const res = await switchManagerModeAction(nextMode);
-    if (!res.success) {
-      setOptimisticMode(null);
-      setSwitching(false);
-      router.push("/admin/login");
-      router.refresh();
-      return;
-    }
-    const needsRedirect =
+    setActiveMode(nextMode);
+    if (
       nextMode === "barber" &&
       pathname !== "/admin/randevular" &&
       pathname !== "/admin/kasa" &&
-      pathname !== "/admin/musteriler";
-
-    React.startTransition(() => {
-      if (needsRedirect) {
-        router.push("/admin/randevular");
-      }
-      router.refresh();
-    });
+      pathname !== "/admin/musteriler"
+    ) {
+      router.push("/admin/randevular");
+    }
+    setSwitching(true);
+    const res = await switchManagerModeAction(nextMode);
     setSwitching(false);
+    if (!res.success) {
+      setActiveMode(managerMode);
+      router.push("/admin/login");
+      router.refresh();
+    }
   };
+  const effectivePanelRole = canSwitchMode
+    ? activeMode === "barber"
+      ? "barber"
+      : "manager"
+    : panelRole;
   const navItems =
-    panelRole === "manager"
+    effectivePanelRole === "manager"
       ? MANAGER_MAIN_NAV
-      : panelRole === "kasa"
+      : effectivePanelRole === "kasa"
         ? KASA_NAV
         : BARBER_NAV;
 
@@ -192,7 +184,7 @@ export function AdminSidebar({
               );
             })}
 
-            {panelRole === "manager" && (
+            {effectivePanelRole === "manager" && (
               <div ref={siteMenuRef} className="relative">
                 <button
                   type="button"
