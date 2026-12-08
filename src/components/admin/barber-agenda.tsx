@@ -212,7 +212,7 @@ export function BarberAgenda({
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       {/* Date Navigation Bar */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-accent/20 bg-surface/80 px-3 py-2.5 backdrop-blur-md">
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-accent/20 bg-surface/95 px-3 py-2.5">
         <button
           type="button"
           onClick={() => setSelectedDate(addDaysToDateString(selectedDate, -1))}
@@ -242,7 +242,7 @@ export function BarberAgenda({
       </div>
 
       {/* Time-Slot Agenda Timeline */}
-      <div className="divide-y divide-border-subtle/50 rounded-2xl border border-border-subtle bg-surface/50 backdrop-blur-sm overflow-hidden">
+      <div className="divide-y divide-border-subtle/50 rounded-2xl border border-border-subtle bg-surface/90 overflow-hidden">
         {timeSlots.map((slot) => {
           const slotMin = timeToMinutes(slot);
           const startingAppt = dayAppointments.find(

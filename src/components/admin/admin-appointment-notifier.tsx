@@ -273,7 +273,9 @@ export function AdminAppointmentNotifier() {
     }, 0);
 
     const timer = window.setInterval(() => {
-      void checkForNewAppointments();
+      if (document.visibilityState === "visible") {
+        void checkForNewAppointments();
+      }
     }, POLL_INTERVAL_MS);
 
     const handleVisibility = () => {

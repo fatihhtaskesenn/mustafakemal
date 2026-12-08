@@ -57,7 +57,7 @@ export function AdminMobileBottomNav({
     return (
       <nav
         aria-label="Admin mobil alt menü"
-        className="fixed inset-x-3 bottom-[calc(0.65rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-2xl border border-border-strong bg-surface/95 p-1.5 backdrop-blur-xl shadow-[0_12px_32px_rgba(15,23,42,0.14)] lg:hidden"
+        className="fixed inset-x-3 bottom-[calc(0.65rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-2xl border border-border-strong bg-surface p-1.5 shadow-lg lg:hidden"
       >
         <div
           className={cn(
@@ -130,7 +130,7 @@ export function AdminMobileBottomNav({
 
       <nav
         aria-label="Admin mobil alt menü"
-        className="fixed inset-x-3 bottom-[calc(0.65rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-2xl border border-border-strong bg-surface/95 p-1.5 backdrop-blur-xl shadow-[0_12px_32px_rgba(15,23,42,0.14)] lg:hidden"
+        className="fixed inset-x-3 bottom-[calc(0.65rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-2xl border border-border-strong bg-surface p-1.5 shadow-lg lg:hidden"
       >
         <div className="grid grid-cols-4 items-center gap-1">
           {MANAGER_DOCK_TABS.map((tab) => {

@@ -120,7 +120,7 @@ export function AdminSidebar({
   );
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border-subtle bg-surface/95 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-0 z-40 border-b border-border-subtle bg-surface/98 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 sm:h-16 max-w-7xl items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-6 lg:px-8">
         {/* Brand Logo -> goes to Customer Site (/) + Role Badge */}
         <div className="flex items-center gap-2 min-w-0 shrink-0">

@@ -103,10 +103,11 @@ export function KasaManager({
   useEffect(() => {
     if (!isKasa) return;
     const timer = setInterval(() => {
+      if (document.hidden || collectTarget || showAddForm) return;
       router.refresh();
-    }, 15000);
+    }, 25000);
     return () => clearInterval(timer);
-  }, [isKasa, router]);
+  }, [isKasa, router, collectTarget, showAddForm]);
 
   const openCollectModal = (appt: Appointment) => {
     setCollectTarget(appt);
@@ -899,7 +900,7 @@ export function KasaManager({
 
         {/* Collect Payment Modal */}
         {collectTarget && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
             <div className="w-full max-w-md rounded-2xl border border-accent/35 bg-surface p-6 shadow-2xl space-y-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
