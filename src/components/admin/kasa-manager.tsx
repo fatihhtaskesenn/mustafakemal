@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   TrendingUp,
@@ -14,6 +14,10 @@ import {
   Users,
   BookOpen,
   Calendar,
+  Check,
+  Clock,
+  RefreshCw,
+  X,
 } from "lucide-react";
 import type {
   Appointment,
@@ -23,8 +27,17 @@ import type {
   PanelRole,
   PaymentMethod,
 } from "@/types/database";
-import { createKasaEntryAction, deleteKasaEntryAction } from "@/app/actions/admin";
-import { addDaysToDateString, formatDateTr, formatPrice } from "@/lib/utils/format";
+import {
+  createKasaEntryAction,
+  deleteKasaEntryAction,
+  updateAppointmentStatusAction,
+} from "@/app/actions/admin";
+import {
+  addDaysToDateString,
+  formatDateTr,
+  formatPrice,
+  formatTimeShort,
+} from "@/lib/utils/format";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -81,6 +94,55 @@ export function KasaManager({
   const [description, setDescription] = useState("");
   const [entryDate, setEntryDate] = useState(todayStr);
   const [selectedBarberId, setSelectedBarberId] = useState("");
+
+  // Kasa Terminal: Collect payment modal & auto-refresh
+  const [collectTarget, setCollectTarget] = useState<Appointment | null>(null);
+  const [collectPrice, setCollectPrice] = useState("");
+  const [collecting, setCollecting] = useState(false);
+
+  useEffect(() => {
+    if (!isKasa) return;
+    const timer = setInterval(() => {
+      router.refresh();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [isKasa, router]);
+
+  const openCollectModal = (appt: Appointment) => {
+    setCollectTarget(appt);
+    const defaultAmt = appt.final_price ?? appt.service?.price ?? 0;
+    setCollectPrice(defaultAmt > 0 ? String(defaultAmt) : "");
+  };
+
+  const handleCollectPayment = async (method: PaymentMethod) => {
+    if (!collectTarget || collecting) return;
+    setCollecting(true);
+    const parsedAmt =
+      collectPrice.trim() !== "" && !Number.isNaN(Number(collectPrice))
+        ? Number(collectPrice)
+        : Number(collectTarget.final_price ?? collectTarget.service?.price ?? 0);
+
+    const res = await updateAppointmentStatusAction({
+      id: collectTarget.id,
+      status: "completed",
+      payment_method: method,
+      final_price: parsedAmt,
+    });
+    setCollecting(false);
+
+    if (!res.success) {
+      toast({ title: "Tahsilat Hatası", description: res.message, type: "error" });
+      return;
+    }
+
+    toast({
+      title: method === "debt" ? "Borç Yazıldı" : "Tahsilat Alındı",
+      description: `${collectTarget.customer_name} • ${formatPrice(parsedAmt)} (${PAYMENT_LABELS[method]})`,
+      type: "success",
+    });
+    setCollectTarget(null);
+    router.refresh();
+  };
 
   const weekStartStr = useMemo(() => addDaysToDateString(todayStr, -6), [todayStr]);
   const monthPrefix = todayStr.slice(0, 7); // YYYY-MM
@@ -508,6 +570,413 @@ export function KasaManager({
             </div>
           )}
         </div>
+      </div>
+    );
+  }
+
+  // Dedicated Single-Page Desktop Kasa Terminal (Today Only, Side-by-Side Barber Columns)
+  if (isKasa) {
+    const todayAppts = appointments.filter(
+      (a) =>
+        a.appointment_date === todayStr &&
+        a.status !== "cancelled" &&
+        a.status !== "no_show"
+    );
+    const todayEntries = kasaEntries.filter(
+      (e) => e.entry_date === todayStr && e.type === "income"
+    );
+
+    const activeBarbers = barbers.filter(
+      (b) => b.is_active && !b.is_deleted && b.title !== "__DELETED__"
+    );
+
+    const kasaColumns = [
+      {
+        id: "__manager__",
+        name: "Mustafa Kemal",
+        pending: todayAppts
+          .filter((a) => (!a.barber_id || a.barber_id === "barber-mustafa-kemal") && a.status !== "completed")
+          .sort((a, b) => a.start_time.localeCompare(b.start_time)),
+        completed: todayAppts
+          .filter((a) => (!a.barber_id || a.barber_id === "barber-mustafa-kemal") && a.status === "completed")
+          .sort((a, b) => b.start_time.localeCompare(a.start_time)),
+        manualEntries: todayEntries.filter(
+          (e) => !e.barber_id || e.barber_id === "barber-mustafa-kemal"
+        ),
+      },
+      ...activeBarbers
+        .filter((b) => b.name.trim().toLocaleLowerCase("tr-TR") !== "mustafa kemal")
+        .map((b) => ({
+          id: b.id,
+          name: b.name,
+          pending: todayAppts
+            .filter((a) => a.barber_id === b.id && a.status !== "completed")
+            .sort((a, b2) => a.start_time.localeCompare(b2.start_time)),
+          completed: todayAppts
+            .filter((a) => a.barber_id === b.id && a.status === "completed")
+            .sort((a, b2) => b2.start_time.localeCompare(a.start_time)),
+          manualEntries: todayEntries.filter((e) => e.barber_id === b.id),
+        })),
+    ];
+
+    return (
+      <div className="space-y-5">
+        {/* Top Always-Visible Total Money Bar */}
+        <div className="rounded-2xl border border-accent/35 bg-gradient-to-br from-surface via-surface to-muted/40 p-5 shadow-lg">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+                Bugünkü Toplam Kasa • {formatDateTr(todayStr)}
+              </p>
+              <p className="font-display text-4xl sm:text-5xl font-bold text-ink mt-1 tabular-nums">
+                {formatPrice(summary.totalIncome)}
+              </p>
+              <div className="flex flex-wrap items-center gap-3 mt-2.5 text-xs text-ink-secondary">
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-amber-300 font-medium">
+                  <Banknote className="h-3.5 w-3.5" /> Nakit: {formatPrice(summary.cashTotal)}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/25 px-2.5 py-0.5 text-sky-300 font-medium">
+                  <CreditCard className="h-3.5 w-3.5" /> Kart: {formatPrice(summary.cardTotal)}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 text-emerald-300 font-medium">
+                  <ArrowRightLeft className="h-3.5 w-3.5" /> IBAN: {formatPrice(summary.transferTotal)}
+                </span>
+                {summary.debtTotal > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 border border-red-500/25 px-2.5 py-0.5 text-red-300 font-medium">
+                    <BookOpen className="h-3.5 w-3.5" /> Borç: {formatPrice(summary.debtTotal)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => router.refresh()}
+              >
+                <RefreshCw className="h-4 w-4" />
+                Yenile
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setEntryType("income");
+                  setEntryDate(todayStr);
+                  setShowAddForm((prev) => !prev);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Ek Gelir Ekle
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* Optional Quick Manual Income Form (for wax/product sales) */}
+        {showAddForm && (
+          <Card className="border-accent/30">
+            <CardContent className="p-5">
+              <form onSubmit={handleAddEntry} className="grid gap-3 sm:grid-cols-5 items-end">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">Tutar (₺)</label>
+                  <Input
+                    type="number"
+                    min="1"
+                    step="1"
+                    required
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="Örn. 250"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">Ödeme</label>
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                    className="flex h-11 w-full rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="cash">Nakit</option>
+                    <option value="card">Kart / POS</option>
+                    <option value="transfer">Havale / IBAN</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">Berber</label>
+                  <select
+                    value={selectedBarberId}
+                    onChange={(e) => setSelectedBarberId(e.target.value)}
+                    className="flex h-11 w-full rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="">Genel Kasa</option>
+                    {activeBarbers.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-ink">Açıklama</label>
+                  <Input
+                    required
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Örn. Wax satışı"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={saving} className="flex-1">
+                    {saving ? "Kaydediliyor..." : "Kaydet"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowAddForm(false)}
+                  >
+                    İptal
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Side-by-Side Barber Columns */}
+        <div
+          className={cn(
+            "grid gap-4 items-start",
+            kasaColumns.length <= 2
+              ? "grid-cols-1 md:grid-cols-2"
+              : kasaColumns.length === 3
+                ? "grid-cols-1 md:grid-cols-3"
+                : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          )}
+        >
+          {kasaColumns.map((col) => {
+            const colTotal =
+              col.completed.reduce(
+                (sum, a) =>
+                  a.payment_method === "debt"
+                    ? sum
+                    : sum + Number(a.final_price ?? a.service?.price ?? 0),
+                0
+              ) +
+              col.manualEntries.reduce(
+                (sum, e) => (e.payment_method === "debt" ? sum : sum + Number(e.amount)),
+                0
+              );
+
+            return (
+              <div
+                key={col.id}
+                className="flex flex-col rounded-2xl border border-border-subtle bg-surface/80 overflow-hidden shadow-sm"
+              >
+                {/* Column Header */}
+                <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-muted/50 px-4 py-3">
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base font-bold text-ink truncate">
+                      {col.name}
+                    </h2>
+                    <p className="text-[11px] text-ink-muted">
+                      {col.pending.length > 0
+                        ? `${col.pending.length} ödeme bekliyor`
+                        : "Bekleyen yok"}
+                    </p>
+                  </div>
+                  <span className="font-display text-base font-bold text-accent tabular-nums shrink-0">
+                    {formatPrice(colTotal)}
+                  </span>
+                </div>
+
+                {/* Column Body */}
+                <div className="p-3 space-y-2.5 min-h-[240px]">
+                  {col.pending.length === 0 &&
+                  col.completed.length === 0 &&
+                  col.manualEntries.length === 0 ? (
+                    <div className="flex h-44 items-center justify-center text-center text-xs text-ink-muted px-4">
+                      Bugün henüz randevu yok.
+                    </div>
+                  ) : (
+                    <>
+                      {/* Pending / To-Collect Appointments */}
+                      {col.pending.map((appt) => {
+                        const displayPrice = Number(
+                          appt.final_price ?? appt.service?.price ?? 0
+                        );
+                        return (
+                          <button
+                            key={appt.id}
+                            type="button"
+                            onClick={() => openCollectModal(appt)}
+                            className="w-full text-left rounded-xl border border-accent/40 bg-gradient-to-r from-[#f3d47c]/15 via-[#d8a74a]/10 to-transparent p-3 hover:border-accent hover:from-[#f3d47c]/25 transition-all active:scale-[0.98] cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-accent tabular-nums">
+                                <Clock className="h-3 w-3" />
+                                {formatTimeShort(appt.start_time)}
+                              </span>
+                              <span className="font-display text-sm font-bold text-ink tabular-nums">
+                                {formatPrice(displayPrice)}
+                              </span>
+                            </div>
+                            <p className="font-display text-sm font-bold text-ink mt-1 truncate">
+                              {appt.customer_name}
+                            </p>
+                            <div className="flex items-center justify-between gap-2 mt-1">
+                              <span className="text-[11px] text-ink-secondary truncate">
+                                {appt.service?.name ?? "Hizmet"}
+                              </span>
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-accent shrink-0">
+                                Tahsil Et →
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+
+                      {/* Completed Appointments Today */}
+                      {(col.completed.length > 0 || col.manualEntries.length > 0) && (
+                        <div className="pt-2 space-y-1.5 border-t border-border-subtle/60">
+                          {col.completed.map((appt) => {
+                            const amt = Number(
+                              appt.final_price ?? appt.service?.price ?? 0
+                            );
+                            return (
+                              <div
+                                key={appt.id}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-ink truncate flex items-center gap-1">
+                                    <Check className="h-3 w-3 text-emerald-400 shrink-0" />
+                                    <span className="truncate">{appt.customer_name}</span>
+                                  </p>
+                                  <p className="text-[10px] text-ink-muted truncate">
+                                    {formatTimeShort(appt.start_time)} •{" "}
+                                    {PAYMENT_LABELS[appt.payment_method ?? "cash"]}
+                                  </p>
+                                </div>
+                                <span className="font-display text-xs font-bold text-emerald-400 tabular-nums shrink-0">
+                                  {formatPrice(amt)}
+                                </span>
+                              </div>
+                            );
+                          })}
+
+                          {col.manualEntries.map((entry) => (
+                            <div
+                              key={entry.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-muted/30 px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium text-ink truncate">
+                                  {entry.description}
+                                </p>
+                                <p className="text-[10px] text-ink-muted">
+                                  {PAYMENT_LABELS[entry.payment_method]}
+                                </p>
+                              </div>
+                              <span className="font-display text-xs font-bold text-accent tabular-nums shrink-0">
+                                {formatPrice(entry.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Collect Payment Modal */}
+        {collectTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+            <div className="w-full max-w-md rounded-2xl border border-accent/35 bg-surface p-6 shadow-2xl space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+                    {collectTarget.barber_name || "Mustafa Kemal"} •{" "}
+                    {formatTimeShort(collectTarget.start_time)}
+                  </p>
+                  <h3 className="font-display text-xl font-bold text-ink mt-0.5">
+                    {collectTarget.customer_name}
+                  </h3>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    {collectTarget.service?.name ?? "Hizmet"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={collecting}
+                  onClick={() => setCollectTarget(null)}
+                  className="p-1 text-ink-muted hover:text-ink cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Tahsil Edilecek Tutar (₺)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={collectPrice}
+                  onChange={(e) => setCollectPrice(e.target.value)}
+                  className="h-12 text-lg font-bold bg-muted/70 border-accent/35"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={collecting}
+                  onClick={() => handleCollectPayment("cash")}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                >
+                  <Banknote className="h-4 w-4" />
+                  <span>Nakit</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={collecting}
+                  onClick={() => handleCollectPayment("card")}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                >
+                  <CreditCard className="h-4 w-4" />
+                  <span>Kredi Kartı</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={collecting}
+                  onClick={() => handleCollectPayment("transfer")}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                >
+                  <ArrowRightLeft className="h-4 w-4" />
+                  <span>IBAN / Havale</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={collecting}
+                  onClick={() => handleCollectPayment("debt")}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-accent/40 bg-muted/70 py-3.5 px-3 text-sm font-bold text-ink hover:border-accent active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                >
+                  <BookOpen className="h-4 w-4 text-accent" />
+                  <span>Borç Yaz</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

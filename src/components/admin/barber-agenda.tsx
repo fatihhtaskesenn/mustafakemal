@@ -9,16 +9,11 @@ import {
   Plus,
   Phone,
   Check,
-  Banknote,
-  CreditCard,
-  ArrowRightLeft,
-  BookOpen,
   MessageCircle,
   Trash2,
 } from "lucide-react";
 import type {
   Appointment,
-  PaymentMethod,
   Service,
   WorkingHours,
 } from "@/types/database";
@@ -64,7 +59,6 @@ export function BarberAgenda({
 
   // Selected appointment quick sheet
   const [activeAppt, setActiveAppt] = useState<Appointment | null>(null);
-  const [finalPrice, setFinalPrice] = useState("");
 
   // Manual Appointment Modal
   const [addOpen, setAddOpen] = useState(false);
@@ -132,11 +126,6 @@ export function BarberAgenda({
 
   const openApptSheet = (appt: Appointment) => {
     setActiveAppt(appt);
-    setFinalPrice(
-      appt.final_price !== undefined && appt.final_price !== null
-        ? String(appt.final_price)
-        : ""
-    );
   };
 
   const handleManualCreate = async (e: React.FormEvent) => {
@@ -179,33 +168,6 @@ export function BarberAgenda({
 
     toast({ title: "Eklendi", description: res.message, type: "success" });
     setAddOpen(false);
-    router.refresh();
-  };
-
-  const handleCompleteWithMethod = async (method: PaymentMethod) => {
-    if (!activeAppt) return;
-    setBusyId(activeAppt.id);
-    const res = await updateAppointmentStatusAction({
-      id: activeAppt.id,
-      status: "completed",
-      payment_method: method,
-      final_price: Number(finalPrice) || activeAppt.service?.price || 0,
-    });
-    setBusyId(null);
-    setActiveAppt(null);
-
-    if (!res.success) {
-      toast({ title: "Hata", description: res.message, type: "error" });
-      return;
-    }
-    toast({
-      title: method === "debt" ? "Borç Olarak Kaydedildi" : "Tamamlandı",
-      description:
-        method === "debt"
-          ? "İşlem borç/veresiye olarak işlendi."
-          : "İşlem cironuza işlendi.",
-      type: "success",
-    });
     router.refresh();
   };
 
@@ -575,67 +537,20 @@ export function BarberAgenda({
               </button>
             </div>
 
-            {activeAppt.status !== "completed" && (
-              <div className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    Alınan Ücret ₺
-                  </label>
-                  <Input
-                    type="number"
-                    min="0"
-                    placeholder="Örn. 700"
-                    value={finalPrice}
-                    onChange={(e) => setFinalPrice(e.target.value)}
-                    className="h-12 text-base font-semibold bg-muted/70 border-accent/30"
-                  />
-                </div>
-
-                <div className="space-y-2.5">
-                  <p className="text-xs text-ink-secondary">
-                    İşlem bitti → ödeme türünü seçin:
-                  </p>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      disabled={Boolean(busyId)}
-                      onClick={() => handleCompleteWithMethod("cash")}
-                      className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md transition-transform active:scale-[0.97] cursor-pointer disabled:opacity-50"
-                    >
-                      <Banknote className="h-4 w-4" />
-                      <span>Nakit</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(busyId)}
-                      onClick={() => handleCompleteWithMethod("card")}
-                      className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md transition-transform active:scale-[0.97] cursor-pointer disabled:opacity-50"
-                    >
-                      <CreditCard className="h-4 w-4" />
-                      <span>Kredi Kartı</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(busyId)}
-                      onClick={() => handleCompleteWithMethod("transfer")}
-                      className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md transition-transform active:scale-[0.97] cursor-pointer disabled:opacity-50"
-                    >
-                      <ArrowRightLeft className="h-4 w-4" />
-                      <span>IBAN</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(busyId)}
-                      onClick={() => handleCompleteWithMethod("debt")}
-                      className="flex items-center justify-center gap-2 rounded-xl border border-accent/35 bg-muted/70 py-3.5 px-3 text-sm font-bold text-ink hover:border-accent/70 transition-all active:scale-[0.97] cursor-pointer disabled:opacity-50"
-                    >
-                      <BookOpen className="h-4 w-4 text-accent" />
-                      <span>Borç Yaz</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+            <div className="rounded-xl border border-border-subtle bg-muted/40 px-4 py-3 text-xs text-ink-secondary space-y-1">
+              <p className="font-semibold text-ink">
+                {activeAppt.status === "completed"
+                  ? "Ödeme kasadan tahsil edildi."
+                  : "Ödeme tahsilatı Kasa Panelinden yapılır."}
+              </p>
+              {activeAppt.final_price !== undefined &&
+                activeAppt.final_price !== null && (
+                  <p>Belirlenen Tutar: {formatPrice(activeAppt.final_price)}</p>
+                )}
+              {activeAppt.customer_note && (
+                <p>Not: {activeAppt.customer_note}</p>
+              )}
+            </div>
 
             <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border-subtle">
               <a

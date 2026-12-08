@@ -26,16 +26,20 @@ export default async function AdminKasaPage() {
   let kasaEntries: KasaEntry[] = [];
 
   if (supabase) {
+    let apptsQuery = supabase
+      .from("appointments")
+      .select("*, service:services(id, name, price, duration_minutes)");
+    let kasaQuery = supabase.from("kasa_entries").select("*");
+
+    if (session.panelRole === "kasa") {
+      apptsQuery = apptsQuery.eq("appointment_date", todayStr);
+      kasaQuery = kasaQuery.eq("entry_date", todayStr);
+    }
+
     const [apptsRes, barbersRes, kasaRes] = await Promise.all([
-      supabase
-        .from("appointments")
-        .select("*, service:services(id, name, price, duration_minutes)")
-        .order("appointment_date", { ascending: false }),
+      apptsQuery.order("appointment_date", { ascending: false }),
       supabase.from("barbers").select("*").order("name", { ascending: true }),
-      supabase
-        .from("kasa_entries")
-        .select("*")
-        .order("entry_date", { ascending: false }),
+      kasaQuery.order("entry_date", { ascending: false }),
     ]);
 
     barbers = ((barbersRes.data ?? []) as Barber[]).map((b) => ({
