@@ -662,91 +662,9 @@ export function KasaManager({
                 <RefreshCw className="h-4 w-4" />
                 Yenile
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  setEntryType("income");
-                  setEntryDate(todayStr);
-                  setShowAddForm((prev) => !prev);
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Ek Gelir Ekle
-              </Button>
             </div>
           </div>
         </div>
-
-        {/* Optional Quick Manual Income Form (for wax/product sales) */}
-        {showAddForm && (
-          <Card className="border-accent/30">
-            <CardContent className="p-5">
-              <form onSubmit={handleAddEntry} className="grid gap-3 sm:grid-cols-5 items-end">
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">Tutar (₺)</label>
-                  <Input
-                    type="number"
-                    min="1"
-                    step="1"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="Örn. 250"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">Ödeme</label>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                    className="flex h-11 w-full rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm text-ink"
-                  >
-                    <option value="cash">Nakit</option>
-                    <option value="card">Kart / POS</option>
-                    <option value="transfer">Havale / IBAN</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">Berber</label>
-                  <select
-                    value={selectedBarberId}
-                    onChange={(e) => setSelectedBarberId(e.target.value)}
-                    className="flex h-11 w-full rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm text-ink"
-                  >
-                    <option value="">Genel Kasa</option>
-                    {activeBarbers.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-ink">Açıklama</label>
-                  <Input
-                    required
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Örn. Wax satışı"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button type="submit" disabled={saving} className="flex-1">
-                    {saving ? "Kaydediliyor..." : "Kaydet"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowAddForm(false)}
-                  >
-                    İptal
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-        )}
 
         {/* Side-by-Side Barber Columns */}
         <div
