@@ -23,7 +23,7 @@ export default async function AdminProtectedLayout({
         canSwitchMode={session.canSwitchMode}
         managerMode={session.managerMode}
       />
-      <main className="flex-1 p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 max-w-7xl w-full mx-auto">
+      <main className="flex-1 overflow-x-hidden px-3 py-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 max-w-7xl w-full mx-auto">
         {session.panelRole === "barber" && <AdminAppointmentNotifier />}
         {children}
       </main>

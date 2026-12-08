@@ -53,9 +53,13 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 body {
+  overflow-x: hidden;
+  max-width: 100%;
   background-color: var(--bg-canvas);
   background-image:
     radial-gradient(circle at 50% 22%, rgba(88, 16, 28, 0.55), transparent 58%),

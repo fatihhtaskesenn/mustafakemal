@@ -120,10 +120,10 @@ export function AdminSidebar({
   );
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border-subtle bg-surface/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-border-subtle bg-surface/95 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+      <div className="mx-auto flex h-14 sm:h-16 max-w-7xl items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-6 lg:px-8">
         {/* Brand Logo -> goes to Customer Site (/) + Role Badge */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           <Link
             href="/"
             aria-label="Müşteri Sitesine Git"
@@ -134,10 +134,17 @@ export function AdminSidebar({
             <img
               src="/media/mustafakemallogo.png"
               alt="Mustafa Kemal Hair Studio"
-              className="h-9 w-auto object-contain drop-shadow-[0_1px_3px_rgba(20,22,27,0.22)]"
+              className="h-8 sm:h-9 w-auto object-contain drop-shadow-[0_1px_3px_rgba(20,22,27,0.22)]"
             />
           </Link>
-          <span className="inline-flex lg:hidden xl:inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent whitespace-nowrap">
+          <span
+            className={cn(
+              "items-center rounded-full bg-accent-soft px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-semibold text-accent whitespace-nowrap max-w-[120px] truncate",
+              canSwitchMode
+                ? "hidden sm:inline-flex lg:hidden xl:inline-flex"
+                : "inline-flex lg:hidden xl:inline-flex"
+            )}
+          >
             {panelRole === "manager"
               ? "Yönetici Berber"
               : panelRole === "kasa"
@@ -224,7 +231,7 @@ export function AdminSidebar({
         </nav>
 
         {/* Right Actions: Mode Switcher (Manager Only) + Theme Toggle + Logout */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {canSwitchMode && (
             <div className="inline-flex items-center rounded-xl border border-border-subtle bg-muted/70 p-0.5">
               <button
@@ -232,13 +239,13 @@ export function AdminSidebar({
                 disabled={switching}
                 onClick={() => handleModeSwitch("management")}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer",
+                  "inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-semibold transition-all cursor-pointer",
                   managerMode === "management"
                     ? "bg-brand text-white shadow-xs"
                     : "text-ink-secondary hover:text-ink"
                 )}
               >
-                <ShieldCheck className="h-3 w-3" />
+                <ShieldCheck className="h-3 w-3 shrink-0" />
                 <span>Yönetim</span>
               </button>
               <button
@@ -246,13 +253,13 @@ export function AdminSidebar({
                 disabled={switching}
                 onClick={() => handleModeSwitch("barber")}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer",
+                  "inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-semibold transition-all cursor-pointer",
                   managerMode === "barber"
                     ? "bg-accent text-white shadow-xs"
                     : "text-ink-secondary hover:text-ink"
                 )}
               >
-                <User className="h-3 w-3" />
+                <User className="h-3 w-3 shrink-0" />
                 <span>Berber</span>
               </button>
             </div>
@@ -263,7 +270,7 @@ export function AdminSidebar({
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Açık temaya geç" : "Koyu temaya geç"}
             title={theme === "dark" ? "Açık Tema" : "Koyu Tema"}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border-subtle bg-muted/60 text-ink hover:border-accent/50 transition-colors cursor-pointer"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-muted/60 text-ink hover:border-accent/50 transition-colors cursor-pointer"
           >
             {theme === "dark" ? (
               <Sun className="h-4 w-4 text-accent" />
@@ -272,14 +279,14 @@ export function AdminSidebar({
             )}
           </button>
 
-          <form action={logoutAdminAction}>
+          <form action={logoutAdminAction} className="shrink-0">
             <Button
               type="submit"
               variant="outline"
               size="sm"
-              className="h-8 rounded-xl px-3 text-xs"
+              className="h-8 rounded-xl px-2 sm:px-3 text-[11px] sm:text-xs"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>Çıkış</span>
             </Button>
           </form>
