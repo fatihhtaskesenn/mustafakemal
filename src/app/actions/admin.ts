@@ -204,9 +204,6 @@ export async function switchManagerModeAction(
     canSwitchMode: true,
     managerMode: mode,
   });
-  revalidatePath("/admin", "layout");
-  revalidatePath("/admin/randevular");
-  revalidatePath("/admin/kasa");
   return {
     success: true,
     message:

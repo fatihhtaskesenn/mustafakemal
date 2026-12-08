@@ -70,8 +70,16 @@ export function AdminSidebar({
   const router = useRouter();
   const { theme, toggleTheme } = useAdminTheme();
   const [switching, setSwitching] = useState(false);
+  const [optimisticMode, setOptimisticMode] = useState<ManagerMode | null>(
+    null
+  );
+  const activeMode = optimisticMode ?? managerMode;
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const siteMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setOptimisticMode(null);
+  }, [managerMode]);
 
   useEffect(() => {
     if (!siteMenuOpen) return;
@@ -88,24 +96,29 @@ export function AdminSidebar({
   }, [siteMenuOpen]);
 
   const handleModeSwitch = async (nextMode: ManagerMode) => {
-    if (switching || managerMode === nextMode) return;
+    if (switching || activeMode === nextMode) return;
     setSwitching(true);
+    setOptimisticMode(nextMode);
     const res = await switchManagerModeAction(nextMode);
     if (!res.success) {
+      setOptimisticMode(null);
       setSwitching(false);
       router.push("/admin/login");
       router.refresh();
       return;
     }
-    if (
+    const needsRedirect =
       nextMode === "barber" &&
       pathname !== "/admin/randevular" &&
       pathname !== "/admin/kasa" &&
-      pathname !== "/admin/musteriler"
-    ) {
-      router.push("/admin/randevular");
-    }
-    router.refresh();
+      pathname !== "/admin/musteriler";
+
+    React.startTransition(() => {
+      if (needsRedirect) {
+        router.push("/admin/randevular");
+      }
+      router.refresh();
+    });
     setSwitching(false);
   };
   const navItems =
@@ -240,7 +253,7 @@ export function AdminSidebar({
                 onClick={() => handleModeSwitch("management")}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-semibold transition-all cursor-pointer",
-                  managerMode === "management"
+                  activeMode === "management"
                     ? "bg-brand text-white shadow-xs"
                     : "text-ink-secondary hover:text-ink"
                 )}
@@ -254,7 +267,7 @@ export function AdminSidebar({
                 onClick={() => handleModeSwitch("barber")}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-semibold transition-all cursor-pointer",
-                  managerMode === "barber"
+                  activeMode === "barber"
                     ? "bg-accent text-white shadow-xs"
                     : "text-ink-secondary hover:text-ink"
                 )}
