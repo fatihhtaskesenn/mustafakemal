@@ -622,7 +622,7 @@ export function KasaManager({
     return (
       <div className="space-y-5">
         {/* Top Always-Visible Total Money Bar */}
-        <div className="rounded-2xl border border-accent/35 bg-gradient-to-br from-surface via-surface to-muted/40 p-5 shadow-lg">
+        <div className="rounded-2xl border border-accent/35 bg-surface p-5 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
@@ -814,7 +814,7 @@ export function KasaManager({
                             key={appt.id}
                             type="button"
                             onClick={() => openCollectModal(appt)}
-                            className="w-full text-left rounded-xl border border-accent/40 bg-gradient-to-r from-[#f3d47c]/15 via-[#d8a74a]/10 to-transparent p-3 hover:border-accent hover:from-[#f3d47c]/25 transition-all active:scale-[0.98] cursor-pointer"
+                            className="w-full text-left rounded-xl border border-accent/40 bg-accent/10 p-3 hover:border-accent hover:bg-accent/20 transition-all active:scale-[0.98] cursor-pointer"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1 text-xs font-bold text-accent tabular-nums">
@@ -943,7 +943,12 @@ export function KasaManager({
                   type="button"
                   disabled={collecting}
                   onClick={() => handleCollectPayment("cash")}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: "#d8a74a",
+                    backgroundImage:
+                      "linear-gradient(135deg, #f3d47c 0%, #d8a74a 55%, #b8862b 100%)",
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-[#f3d47c]/80 bg-[#d8a74a] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
                 >
                   <Banknote className="h-4 w-4" />
                   <span>Nakit</span>
@@ -952,7 +957,12 @@ export function KasaManager({
                   type="button"
                   disabled={collecting}
                   onClick={() => handleCollectPayment("card")}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: "#d8a74a",
+                    backgroundImage:
+                      "linear-gradient(135deg, #f3d47c 0%, #d8a74a 55%, #b8862b 100%)",
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-[#f3d47c]/80 bg-[#d8a74a] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
                 >
                   <CreditCard className="h-4 w-4" />
                   <span>Kredi Kartı</span>
@@ -961,7 +971,12 @@ export function KasaManager({
                   type="button"
                   disabled={collecting}
                   onClick={() => handleCollectPayment("transfer")}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f3d47c] via-[#d8a74a] to-[#b8862b] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: "#d8a74a",
+                    backgroundImage:
+                      "linear-gradient(135deg, #f3d47c 0%, #d8a74a 55%, #b8862b 100%)",
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-[#f3d47c]/80 bg-[#d8a74a] py-3.5 px-3 text-sm font-bold text-[#140e08] shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer disabled:opacity-50"
                 >
                   <ArrowRightLeft className="h-4 w-4" />
                   <span>IBAN / Havale</span>
