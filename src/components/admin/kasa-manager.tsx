@@ -629,7 +629,9 @@ export function KasaManager({
                 Bugünkü Toplam Kasa • {formatDateTr(todayStr)}
               </p>
               <p className="font-display text-4xl sm:text-5xl font-bold text-ink mt-1 tabular-nums">
-                {formatPrice(summary.totalIncome)}
+                {formatPrice(
+                  summary.cashTotal + summary.cardTotal + summary.transferTotal
+                )}
               </p>
               <div className="flex flex-wrap items-center gap-3 mt-2.5 text-xs text-ink-secondary">
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 text-amber-300 font-medium">

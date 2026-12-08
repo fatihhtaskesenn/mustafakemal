@@ -329,6 +329,7 @@ export async function updateAppointmentStatusAction(params: {
   revalidatePath("/admin");
   revalidatePath("/admin/randevular");
   revalidatePath("/admin/kasa");
+  revalidatePath("/admin/musteriler");
   revalidatePath("/randevu");
   return { success: true, message: "Randevu durumu güncellendi." };
 }
@@ -444,6 +445,7 @@ export async function createAdminAppointmentAction(payload: {
   revalidatePath("/admin");
   revalidatePath("/admin/randevular");
   revalidatePath("/admin/kasa");
+  revalidatePath("/admin/musteriler");
   revalidatePath("/randevu");
   return { success: true, message: "Randevu onaylı olarak eklendi." };
 }
